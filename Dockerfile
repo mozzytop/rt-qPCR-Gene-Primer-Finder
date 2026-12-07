@@ -14,6 +14,7 @@ RUN pip3 install --no-cache-dir -r requirements.txt
 COPY app.py ./
 COPY ncbi_queries.py ./
 COPY utils.py ./
+COPY .streamlit/config.toml ./.streamlit/config.toml
 
 EXPOSE 8501
 

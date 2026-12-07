@@ -62,180 +62,185 @@ MATCH_LABEL = "Matches selected coding sequence"
 # ── Page config ──────────────────────────────────────────────────────
 
 st.set_page_config(
-    page_title="Gene Primer Lookup Tool",
+    page_title="Gene Primer Lookup",
     layout="wide",
 )
 
-# ── Custom CSS ───────────────────────────────────────────────────────
+# ── Styles ───────────────────────────────────────────────────────────
+# Colors and fonts for Streamlit's own widgets live in .streamlit/config.toml.
+# This block styles the app's own HTML to match: the transcript panel, the
+# amplicon map, primer labels, the report and the utility results.
 
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
-
 :root {
-    --bg-primary: #0f1117;
-    --bg-card: #1a1d29;
-    --accent-1: #6c63ff;
-    --accent-2: #00d2ff;
-    --accent-3: #7c3aed;
-    --text-primary: #e4e4e7;
-    --text-secondary: #a1a1aa;
-    --border-color: #27273a;
-    --success: #22c55e;
-    --warning: #f59e0b;
-    --error: #ef4444;
-}
-html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
-
-.main-header {
-    background: linear-gradient(135deg, #6c63ff 0%, #00d2ff 50%, #7c3aed 100%);
-    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-    background-clip: text; font-weight: 700; font-size: 2.4rem;
-    letter-spacing: -0.02em; margin-bottom: 0.1rem;
-}
-.sub-header { color: var(--text-secondary); font-size: 1.05rem; font-weight: 300; margin-bottom: 1.2rem; }
-
-.card {
-    background: var(--bg-card); border: 1px solid var(--border-color);
-    border-radius: 16px; padding: 1.5rem; margin-bottom: 1rem;
-    transition: border-color 0.3s ease, box-shadow 0.3s ease;
-}
-.card:hover { border-color: var(--accent-1); box-shadow: 0 0 20px rgba(108,99,255,0.08); }
-.card-title {
-    font-size: 1.1rem; font-weight: 600; color: var(--text-primary);
-    margin-bottom: 0.8rem; display: flex; align-items: center; gap: 0.5rem;
+    --bench: #F2F4F1;
+    --plate: #FFFFFF;
+    --ink: #1B2A26;
+    --graphite: #5C6B66;
+    --rule: #D6DDD8;
+    --rule-soft: #E6EBE7;
+    --sybr: #0F7B55;
+    --sybr-wash: #E3F1EA;
+    --rox: #A8325E;
+    --rox-wash: #F6E6EC;
+    --slate: #2F5D7C;
+    --amber-ink: #5E4108;
+    --amber-wash: #F8EED9;
+    --error: #B42318;
+    --error-wash: #FBE9E7;
+    --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
-.sequence-box {
-    background: #111318; border: 1px solid #2a2d3a; border-radius: 10px;
-    padding: 1rem 1.2rem; font-family: 'JetBrains Mono', monospace;
-    font-size: 0.78rem; line-height: 1.6; color: #c4c4cc;
-    overflow-x: auto; white-space: pre; max-height: 400px; overflow-y: auto;
-}
+[data-testid="stMainBlockContainer"] { max-width: 1060px; padding-top: 2.75rem; padding-bottom: 5rem; }
 
-.primer-badge {
-    display: inline-block; padding: 0.35rem 0.85rem; border-radius: 8px;
-    font-family: 'JetBrains Mono', monospace; font-size: 0.82rem;
-    font-weight: 500; letter-spacing: 0.03em;
-}
-.primer-fwd { background: rgba(34,197,94,0.12); border: 1px solid rgba(34,197,94,0.3); color: #22c55e; }
-.primer-fwd-verification { background: rgba(168,85,247,0.16); border: 1px solid rgba(168,85,247,0.42); color: #d8b4fe; }
-.primer-rev { background: rgba(14,165,233,0.12); border: 1px solid rgba(14,165,233,0.3); color: #0ea5e9; }
-.primer-rc { background: rgba(245,158,11,0.12); border: 1px solid rgba(245,158,11,0.3); color: #f59e0b; }
-.primer-warning { background: rgba(255, 8, 32, 0.33); border: 1px solid rgba(255, 8, 32, 0.95); color: #f50b0b; }
+/* Header */
+.app-head { display: flex; align-items: center; gap: 1rem; margin: 0 0 1.5rem; }
+.app-mark { flex: none; width: 64px; height: 30px; }
+.app-title { font-size: 1.75rem; font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; color: var(--ink); }
+.app-lede { color: var(--graphite); font-size: 1rem; line-height: 1.5; margin: 0.2rem 0 0; max-width: 64ch; }
 
-.status-pill {
-    display: inline-flex; align-items: center; gap: 0.4rem;
-    padding: 0.25rem 0.7rem; border-radius: 999px; font-size: 0.78rem; font-weight: 500;
-}
-.status-success { background: rgba(34,197,94,0.12); color: #22c55e; }
-.status-warning { background: rgba(245,158,11,0.12); color: #f59e0b; }
-.status-error   { background: rgba(239,68,68,0.12); color: #ef4444; }
+/* Tabs */
+.stTabs [data-baseweb="tab-list"] { gap: 1.75rem; border-bottom: 1px solid var(--rule); }
+.stTabs [data-baseweb="tab"] { padding: 0.55rem 0 0.7rem; font-size: 0.95rem; color: var(--graphite); }
+.stTabs [data-baseweb="tab"][aria-selected="true"] { font-weight: 600; }
+.stTabs [data-baseweb="tab-border"] { display: none; }
+.stTabs [data-baseweb="tab-panel"] { padding-top: 1.5rem; }
 
-.step-indicator {
-    display: inline-flex; align-items: center; justify-content: center;
-    width: 28px; height: 28px; border-radius: 50%;
-    background: linear-gradient(135deg, var(--accent-1), var(--accent-2));
-    color: white; font-size: 0.8rem; font-weight: 700; margin-right: 0.6rem;
-}
+/* Workflow steps: a real sequence, so they are numbered */
+.step { display: flex; align-items: baseline; gap: 0.7rem; margin: 2.25rem 0 0.25rem;
+        padding-top: 1.6rem; border-top: 1px solid var(--rule); }
+.step.first { margin-top: 0; padding-top: 0; border-top: 0; }
+.step-num { font-size: 1.25rem; font-weight: 600; color: var(--sybr); font-variant-numeric: tabular-nums; }
+.step-title { font-size: 1.25rem; font-weight: 600; color: var(--ink); letter-spacing: -0.01em; }
+.step-lede { color: var(--graphite); font-size: 0.95rem; line-height: 1.55; margin: 0 0 0.9rem; max-width: 72ch; }
+.tool-title { font-size: 1.25rem; font-weight: 600; color: var(--ink); letter-spacing: -0.01em; margin-bottom: 0.2rem; }
+.muted { color: var(--graphite); font-size: 0.9rem; }
+.empty { color: var(--graphite); font-size: 0.95rem; padding: 1.5rem 0; }
 
-.verified-pair-box {
-    background: linear-gradient(135deg, rgba(34,197,94,0.06), rgba(108,99,255,0.06));
-    border: 1px solid rgba(34,197,94,0.25); border-radius: 14px;
-    padding: 1.3rem 1.5rem; margin: 0.8rem 0;
-    font-family: 'JetBrains Mono', monospace; font-size: 0.82rem; line-height: 2;
-}
-.verified-pair-box .label {
-    color: #a1a1aa; font-family: 'Inter', sans-serif; font-size: 0.72rem;
-    text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600;
-}
+/* Status pills */
+.status-pill { display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.18rem 0.65rem;
+               border-radius: 999px; font-size: 0.8rem; font-weight: 500; line-height: 1.45; }
+.status-pill::before { content: ""; width: 0.42rem; height: 0.42rem; border-radius: 50%; background: currentColor; flex: none; }
+.status-success { background: var(--sybr-wash); color: #0B5E41; }
+.status-warning { background: var(--amber-wash); color: var(--amber-ink); }
+.status-error   { background: var(--error-wash); color: var(--error); }
+.pill-row { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; margin: 0.25rem 0 0.75rem; }
+.pill-row code { font-family: var(--mono); font-size: 0.82rem; background: none; color: var(--graphite); padding: 0; }
 
-.report-box {
-    background: #0c0e14; border: 1px solid #6c63ff44; border-radius: 12px;
-    padding: 1.5rem; font-family: 'JetBrains Mono', monospace; font-size: 0.76rem;
-    line-height: 1.65; color: #d4d4dc; overflow-x: auto; white-space: normal; overflow-wrap: anywhere;
-}
-.report-box strong { color: #ffffff; font-weight: 700; }
-.report-pre {
-    white-space: pre-wrap; word-break: normal; overflow-wrap: anywhere;
-    margin: 0.2rem 0 1rem 0;
-}
-.report-line { margin-bottom: 0.6rem; }
+/* Search results */
+.result-count { color: var(--graphite); font-size: 0.9rem; margin: 0.75rem 0 0.5rem; }
+.table-wrap { background: var(--plate); border: 1px solid var(--rule); border-radius: 10px; overflow-x: auto; margin-bottom: 1rem; }
+.variant-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+.variant-table th { text-align: left; font-weight: 500; color: var(--graphite); padding: 0.6rem 0.9rem;
+                    border-bottom: 1px solid var(--rule); background: #F7F9F7; white-space: nowrap; }
+.variant-table th, .variant-table td { border: 0; }
+.variant-table td { padding: 0.55rem 0.9rem; border-bottom: 1px solid var(--rule-soft); color: var(--ink); vertical-align: top; }
+.variant-table tr:last-child td { border-bottom: 0; }
+.variant-table tbody tr:hover td { background: #F7F9F7; }
+.variant-table .idx { color: var(--graphite); width: 2.5rem; font-variant-numeric: tabular-nums; }
+.variant-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.variant-table code { font-family: var(--mono); font-size: 0.82rem; background: none; color: var(--ink); padding: 0; white-space: nowrap; }
+.variant-table a { color: var(--sybr); white-space: nowrap; }
+
+/* Selected transcript */
+.transcript { background: var(--plate); border: 1px solid var(--rule); border-left: 3px solid var(--sybr);
+              border-radius: 10px; padding: 1.05rem 1.3rem 1.1rem; margin: 0.25rem 0 0.75rem; }
+.tx-top { display: flex; align-items: baseline; gap: 0.75rem; flex-wrap: wrap; }
+.tx-acc { font-family: var(--mono); font-weight: 500; font-size: 1.05rem; color: var(--ink); }
+.tx-link { margin-left: auto; font-size: 0.875rem; }
+.tx-desc { color: var(--ink); margin: 0.2rem 0 1rem; font-size: 0.95rem; line-height: 1.45; }
+.tx-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.75rem 1.5rem; margin: 0; }
+.tx-facts dt { color: var(--graphite); font-size: 0.8rem; font-weight: 400; }
+.tx-sub { display: block; font-size: 0.8rem; font-weight: 400; color: var(--graphite); }
+.tx-facts dd { margin: 0.1rem 0 0; font-size: 1.05rem; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--ink); }
+
+/* Primer labels sit above copyable code blocks */
+.primer-label { font-size: 0.875rem; color: var(--graphite); margin: 0.6rem 0 0.35rem; }
+.primer-name { display: flex; align-items: center; gap: 0.5rem; }
+.primer-name strong { color: var(--ink); font-weight: 600; }
+.primer-sub { margin-top: 0.3rem; min-height: 1.55rem; display: flex; align-items: center; }
+.st-key-primer-inputs input { font-family: var(--mono); font-size: 0.875rem; letter-spacing: 0.02em; }
+.swatch { width: 0.65rem; height: 0.65rem; border-radius: 2px; flex: none; }
+.swatch-fwd { background: var(--sybr); }
+.swatch-rev { background: var(--rox); }
+.swatch-rc  { border: 1.5px solid var(--rox); }
+
+/* Amplicon map: where the pair lands on the coding sequence */
+.amp-map { background: var(--plate); border: 1px solid var(--rule); border-radius: 10px; padding: 1.1rem 1.4rem 0.9rem; margin: 1rem 0 0.75rem; }
+.amp-head { display: flex; align-items: baseline; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 1.4rem; }
+.amp-size { font-size: 1.6rem; font-weight: 600; letter-spacing: -0.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
+.amp-caption { color: var(--graphite); font-size: 0.9rem; }
+.amp-track { position: relative; height: 2.6rem; margin: 0 0.25rem; }
+.amp-cds { position: absolute; left: 0; right: 0; top: calc(60% - 1px); height: 2px; background: #B9C4BD; border-radius: 1px; }
+.amp-span { position: absolute; top: calc(60% - 6px); height: 12px; background: var(--sybr-wash);
+            transform-origin: left center; animation: amp-grow 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) 0.1s both; }
+.amp-primer { position: absolute; top: calc(60% - 7px); height: 14px; min-width: 14px; }
+.amp-fwd { background: var(--sybr); clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 50%, calc(100% - 7px) 100%, 0 100%); }
+.amp-rev { background: var(--rox); clip-path: polygon(7px 0, 100% 0, 100% 100%, 7px 100%, 0 50%); transform: translateX(-100%); }
+.amp-tag { position: absolute; top: 0; font-size: 0.75rem; font-weight: 600; line-height: 1; }
+.amp-tag.fwd { color: var(--sybr); }
+.amp-tag.rev { color: var(--rox); transform: translateX(-100%); }
+.amp-scale { display: flex; justify-content: space-between; color: var(--graphite); font-size: 0.75rem;
+             font-variant-numeric: tabular-nums; margin: 0.35rem 0.25rem 0; }
+@keyframes amp-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) { .amp-span { animation: none; } }
+
+.ref { font-size: 0.875rem; color: var(--graphite); line-height: 1.5; margin: 0.9rem 0 0.25rem; max-width: 80ch; }
+.ref-text { color: var(--ink); }
+.ref-links { display: flex; gap: 1rem; margin-top: 0.3rem; }
+.ref-links a { color: var(--sybr); }
+
+.check-note { background: var(--amber-wash); color: var(--amber-ink); border-radius: 8px;
+              padding: 0.65rem 0.9rem; font-size: 0.875rem; line-height: 1.5; margin: 0.5rem 0 0.5rem; }
+
+/* Report preview */
+.report-box { background: var(--plate); border: 1px solid var(--rule); border-radius: 10px; padding: 1.5rem 1.75rem;
+              font-family: var(--mono); font-size: 0.78rem; line-height: 1.7; color: var(--ink);
+              max-height: 36rem; overflow: auto; white-space: normal; overflow-wrap: anywhere; margin-top: 0.75rem; }
+.report-box strong { color: var(--ink); font-weight: 500; }
+.report-pre { white-space: pre-wrap; word-break: normal; overflow-wrap: anywhere; margin: 0.2rem 0 1rem; color: #3A4A45; }
+.report-line { margin-bottom: 0.5rem; }
 .report-reference { white-space: pre-wrap; overflow-wrap: anywhere; }
-.report-highlight-fwd {
-    background: rgba(34,197,94,0.22); color: #9df0b7; border-radius: 4px; padding: 0 1px;
-}
-.report-highlight-rc {
-    background: rgba(108,99,255,0.24); color: #c5b8ff; border-radius: 4px; padding: 0 1px;
-}
+.report-highlight-fwd { background: var(--sybr-wash); color: #0B5E41; font-weight: 500; border-radius: 2px; }
+.report-highlight-rc  { background: var(--rox-wash); color: var(--rox); font-weight: 500; border-radius: 2px; }
 
-/* Gradient accent only for type="primary" (data-testid from Streamlit BaseButton) */
-button[data-testid="stBaseButton-primary"],
-button[data-testid="stBaseButton-primaryFormSubmit"] {
-    background: linear-gradient(135deg, #6c63ff, #7c3aed) !important;
-    color: white !important; border: none !important; border-radius: 10px !important;
-    padding: 0.55rem 1.8rem !important; font-weight: 600 !important;
-    transition: all 0.3s ease !important;
-}
-button[data-testid="stBaseButton-primary"]:hover,
-button[data-testid="stBaseButton-primaryFormSubmit"]:hover {
-    box-shadow: 0 4px 20px rgba(108,99,255,0.35) !important;
-    transform: translateY(-1px) !important;
-}
-.stTextArea textarea {
-    font-family: 'JetBrains Mono', monospace !important;
-    font-size: 0.8rem !important; border-radius: 10px !important;
-}
+/* Utility results */
+.util-result { background: var(--plate); border: 1px solid var(--rule); border-radius: 10px; padding: 0.85rem 1.1rem; margin: 0.6rem 0; }
+.util-result-label { display: flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; font-weight: 600; color: var(--ink); margin-bottom: 0.35rem; }
+.util-result-label span { font-weight: 400; color: var(--graphite); }
+.util-result-seq { font-family: var(--mono); font-size: 0.8125rem; line-height: 1.65; word-break: break-all;
+                   white-space: pre-wrap; color: var(--ink); max-height: 18rem; overflow: auto; }
+.comp { margin: 0.9rem 0 1.1rem; }
+.comp-bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--rule-soft); }
+.comp-legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1.4rem; margin-top: 0.6rem; font-size: 0.875rem;
+               color: var(--graphite); font-variant-numeric: tabular-nums; }
+.comp-legend b { color: var(--ink); font-weight: 600; margin-right: 0.15rem; }
+.comp-key { display: inline-block; width: 0.6rem; height: 0.6rem; border-radius: 2px; margin-right: 0.4rem; }
 
-.gradient-divider {
-    height: 2px; background: linear-gradient(90deg, transparent, #6c63ff, #00d2ff, transparent);
-    border: none; margin: 2rem 0; border-radius: 1px;
-}
-
-/* Utility result cards */
-.util-result {
-    background: #111318; border: 1px solid #2a2d3a; border-radius: 12px;
-    padding: 1rem 1.3rem; margin: 0.6rem 0;
-}
-.util-result-label {
-    font-size: 0.72rem; font-weight: 600; text-transform: uppercase;
-    letter-spacing: 0.08em; margin-bottom: 0.4rem;
-}
-.util-result-seq {
-    font-family: 'JetBrains Mono', monospace; font-size: 0.8rem;
-    line-height: 1.6; word-break: break-all; white-space: pre-wrap;
-}
-.label-reverse { color: #f59e0b; }
-.label-complement { color: #00d2ff; }
-.label-rc { color: #6c63ff; }
-.label-filtered { color: #22c55e; }
-
-/* Variant table styling */
-.variant-table {
-    width: 100%; border-collapse: separate; border-spacing: 0;
-    font-size: 0.82rem;
-}
-.variant-table th {
-    background: #1a1d29; color: #a1a1aa; font-weight: 600; font-size: 0.72rem;
-    text-transform: uppercase; letter-spacing: 0.06em; padding: 0.7rem 1rem;
-    border-bottom: 1px solid #27273a; text-align: left;
-}
-.variant-table td {
-    padding: 0.6rem 1rem; border-bottom: 1px solid #1a1d29; color: #d4d4dc;
-}
-.variant-table tr:hover td { background: #1a1d2944; }
-.variant-table a { color: #6c63ff; text-decoration: none; }
-.variant-table a:hover { color: #00d2ff; text-decoration: underline; }
+/* Sidebar */
+.side-title { font-size: 1rem; font-weight: 600; color: var(--ink); margin-bottom: 0.25rem; }
+.side-steps { margin: 0.25rem 0 0; padding-left: 1.1rem; color: var(--graphite); font-size: 0.875rem; line-height: 1.5; }
+.side-steps li { margin-bottom: 0.35rem; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>
 """, unsafe_allow_html=True)
 
 # ── Header ───────────────────────────────────────────────────────────
 
-st.markdown('<p class="main-header">Gene Primer Lookup Tool</p>', unsafe_allow_html=True)
 st.markdown(
-    '<p class="sub-header">'
-    "Automated NCBI gene lookup · CDS extraction · PMC primer search · Sequence utilities"
-    "</p>",
+    '<div class="app-head">'
+    '<svg class="app-mark" viewBox="0 0 64 30" aria-hidden="true">'
+    '<rect x="0" y="14" width="64" height="2" rx="1" fill="#B9C4BD"/>'
+    '<rect x="14" y="10" width="36" height="10" fill="#E3F1EA"/>'
+    '<path d="M6 8h12l6 7-6 7H6z" fill="#0F7B55"/>'
+    '<path d="M58 8H46l-6 7 6 7h12z" fill="#A8325E"/>'
+    "</svg>"
+    "<div>"
+    '<div class="app-title" role="heading" aria-level="1">Gene Primer Lookup</div>'
+    '<p class="app-lede">Find published rt-qPCR primers for a human or mouse transcript, '
+    "check them against its coding sequence, and download a report.</p>"
+    "</div></div>",
     unsafe_allow_html=True,
 )
 
@@ -263,34 +268,40 @@ def _get_server_ncbi_credentials() -> tuple[str, str]:
 
 # ── Sidebar config ───────────────────────────────────────────────────
 
+ORGANISM_LABELS = {"Homo sapiens": "Human (Homo sapiens)", "Mus musculus": "Mouse (Mus musculus)"}
+
 email, api_key = _get_server_ncbi_credentials()
 with st.sidebar:
-    st.markdown("### Configuration")
+    st.markdown('<div class="side-title">Settings</div>', unsafe_allow_html=True)
     if not email:
         email = st.text_input(
-            "NCBI Email (required)",
+            "Email for NCBI",
             placeholder="you@example.com",
-            help="NCBI requires an email for Entrez API usage.",
+            help="NCBI asks everyone who uses its E-utilities for a contact email.",
         )
         api_key = st.text_input(
-            "NCBI API Key (optional)",
+            "NCBI API key (optional)",
             type="password",
-            help="An API key raises the rate limit from 3 to 10 requests/sec.",
+            help="With a key, NCBI allows 10 requests per second instead of 3.",
         )
-    organism = st.selectbox("Organism", ["Homo sapiens", "Mus musculus"], index=0)
-
-    st.markdown("---")
-    st.markdown(
-        "**How it works:**\n\n"
-        "1. Enter a gene name or NCBI nuccore URL\n"
-        "2. Select a human or mouse RefSeq mRNA (NM_)\n"
-        "3. Auto-search PMC for primer pairs\n"
-        "4. Verify primers & generate report\n\n"
-        "**Utilities:**\n"
-        "- Filter DNA — clean raw sequences\n"
-        "- Sequence Calculator — RC, complement"
+    organism = st.selectbox(
+        "Organism",
+        ["Homo sapiens", "Mus musculus"],
+        index=0,
+        format_func=ORGANISM_LABELS.get,
+        help="Changing the organism clears the selected transcript and its results.",
     )
-    st.markdown("---")
+
+    st.markdown(
+        '<div class="side-title" style="margin-top:1.5rem">How it works</div>'
+        '<ol class="side-steps">'
+        "<li>Search a gene symbol or paste an NCBI link.</li>"
+        "<li>Pick a RefSeq mRNA (NM_) transcript.</li>"
+        "<li>Search PubMed Central for published primers, or enter your own.</li>"
+        "<li>Check the pair against the coding sequence and download the report.</li>"
+        "</ol>",
+        unsafe_allow_html=True,
+    )
     st.caption(
         "This app uses NCBI E-utilities. See the "
         f"[NCBI policies and disclaimer]({NCBI_POLICIES_URL})."
@@ -411,29 +422,33 @@ def _match_label(verification: dict) -> str:
 
 def _match_label_html(cds: CDSResult) -> str:
     return (
-        f'<span class="status-pill status-success">● {html_escape(MATCH_LABEL)}</span>'
-        f' &nbsp;<code>{html_escape(cds.accession)}</code>'
+        f'<span class="status-pill status-success">{html_escape(MATCH_LABEL)}</span>'
+        f' <code>{html_escape(cds.accession)}</code>'
     )
 
 
-def _make_ref_links(pair: VerifiedPrimerPair) -> str:
-    """Build clickable reference link string for a verified primer pair."""
-    parts = []
-    if pair.citation:
-        parts.append(pair.citation)
+def _ref_links_html(pair: VerifiedPrimerPair) -> str:
+    """The citation for a verified pair, with DOI, PMC and PubMed links."""
     links = []
     if pair.doi:
         doi_url = f"https://doi.org/{pair.doi}" if not pair.doi.startswith("http") else pair.doi
-        links.append(f"[DOI]({doi_url})")
+        links.append(("DOI", doi_url))
     if pair.source_pmcid:
-        pmc_url = f"https://www.ncbi.nlm.nih.gov/pmc/articles/{pair.source_pmcid}/"
-        links.append(f"[{pair.source_pmcid}]({pmc_url})")
+        links.append((pair.source_pmcid, f"https://www.ncbi.nlm.nih.gov/pmc/articles/{pair.source_pmcid}/"))
     if pair.source_pmid:
-        pm_url = f"https://pubmed.ncbi.nlm.nih.gov/{pair.source_pmid}/"
-        links.append(f"[PMID:{pair.source_pmid}]({pm_url})")
-    if links:
-        parts.append(" · ".join(links))
-    return "\n\n".join(parts) if parts else ""
+        links.append((f"PMID {pair.source_pmid}", f"https://pubmed.ncbi.nlm.nih.gov/{pair.source_pmid}/"))
+    if not pair.citation and not links:
+        return ""
+    link_html = "".join(
+        f'<a href="{html_escape(url)}" target="_blank" rel="noopener">{html_escape(text)}</a>'
+        for text, url in links
+    )
+    return (
+        '<div class="ref">'
+        + (f'<div class="ref-text">{html_escape(pair.citation)}</div>' if pair.citation else "")
+        + (f'<div class="ref-links">{link_html}</div>' if link_html else "")
+        + "</div>"
+    )
 
 
 def _find_all_occurrences(sequence: str, motif: str) -> list[tuple[int, int]]:
@@ -627,6 +642,105 @@ def _build_report(
     return "\n".join(lines), "".join(html_parts)
 
 
+# ── Layout helpers ───────────────────────────────────────────────────
+
+
+def _step(num: int, title: str, lede: str = "", *, first: bool = False) -> None:
+    """Render a numbered workflow step heading with an optional lede."""
+    html = (
+        f'<div class="step{" first" if first else ""}">'
+        f'<span class="step-num">{num}</span>'
+        f'<div class="step-title" role="heading" aria-level="2">{html_escape(title)}</div>'
+        "</div>"
+    )
+    if lede:
+        html += f'<p class="step-lede">{lede}</p>'
+    st.markdown(html, unsafe_allow_html=True)
+
+
+def _primer_label(kind: str, name: str, detail: str = "", pill: str = "") -> None:
+    """Render the label line above a primer's copyable code block."""
+    second = pill or (f'<span class="primer-detail">{html_escape(detail)}</span>' if detail else "")
+    st.markdown(
+        f'<div class="primer-label"><div class="primer-name"><span class="swatch swatch-{kind}"></span>'
+        f"<strong>{html_escape(name)}</strong></div>"
+        f'<div class="primer-sub">{second or "&nbsp;"}</div></div>',
+        unsafe_allow_html=True,
+    )
+
+
+def _pill(text: str, tone: str) -> str:
+    return f'<span class="status-pill status-{tone}">{html_escape(text)}</span>'
+
+
+def _amplicon_map_html(cds_length: int, fwd_pos: int, fwd_len: int, rc_pos: int, rc_len: int) -> str:
+    """Draw the coding sequence with the primer pair and the amplicon between them.
+
+    Positions are 0-based starts on the sense strand, as returned by
+    ``find_primer_in_sequence``; the reverse primer is placed by its reverse
+    complement.
+    """
+    total = max(cds_length, 1)
+    amp_start = fwd_pos
+    amp_end = rc_pos + rc_len
+    amplicon = amp_end - amp_start
+
+    def pct(value: int) -> float:
+        return max(0.0, min(100.0, value / total * 100))
+
+    left, right = pct(amp_start), pct(amp_end)
+    fwd_w = pct(fwd_pos + fwd_len) - left
+    rev_w = right - pct(rc_pos)
+    label = (
+        f"Forward primer at position {fwd_pos}, reverse primer ending at position {amp_end}, "
+        f"giving a {amplicon:,} bp amplicon in a {cds_length:,} bp coding sequence."
+    )
+    return (
+        f'<div class="amp-map" role="img" aria-label="{html_escape(label)}">'
+        '<div class="amp-head">'
+        f'<span class="amp-size">{amplicon:,} bp</span>'
+        f'<span class="amp-caption">amplicon in the {cds_length:,} bp coding sequence</span>'
+        "</div>"
+        '<div class="amp-track">'
+        '<div class="amp-cds"></div>'
+        f'<div class="amp-span" style="left:{left:.3f}%;width:{right - left:.3f}%"></div>'
+        f'<div class="amp-primer amp-fwd" style="left:{left:.3f}%;width:{fwd_w:.3f}%"></div>'
+        f'<div class="amp-primer amp-rev" style="left:{right:.3f}%;width:{rev_w:.3f}%"></div>'
+        f'<span class="amp-tag fwd" style="left:{left:.3f}%">F</span>'
+        f'<span class="amp-tag rev" style="left:{right:.3f}%">R</span>'
+        "</div>"
+        f'<div class="amp-scale"><span>1</span><span>{cds_length:,}</span></div>'
+        "</div>"
+    )
+
+
+BASE_COLORS = {"A": "#0F7B55", "C": "#2F5D7C", "G": "#1B2A26", "T": "#A8325E"}
+
+
+def _base_composition_html(sequence: str) -> str:
+    """A stacked bar and legend for A/C/G/T counts and GC content."""
+    upper = sequence.upper()
+    total = max(len(upper), 1)
+    counts = {base: upper.count(base) for base in "ACGT"}
+    gc_pct = (counts["G"] + counts["C"]) / total * 100
+    bar = "".join(
+        f'<i style="width:{counts[b] / total * 100:.3f}%;background:{BASE_COLORS[b]}"></i>'
+        for b in "ACGT"
+    )
+    legend = "".join(
+        f'<span><span class="comp-key" style="background:{BASE_COLORS[b]}"></span>'
+        f"<b>{b}</b> {counts[b]:,}</span>"
+        for b in "ACGT"
+    )
+    legend += f"<span><b>GC</b> {gc_pct:.1f}%</span>"
+    return (
+        '<div class="comp" aria-label="Base composition">'
+        f'<div class="comp-bar">{bar}</div>'
+        f'<div class="comp-legend">{legend}</div>'
+        "</div>"
+    )
+
+
 # ═══════════════════════════════════════════════════════════════════
 # TABS
 # ═══════════════════════════════════════════════════════════════════
@@ -645,34 +759,26 @@ with tab_main:
 
     # ── STEP 1 — Gene or URL Input ───────────────────────────────────
 
-    st.markdown(
-        '<div class="card"><div class="card-title">'
-        '<span class="step-indicator">1</span> Gene Input &amp; Variant Selection'
-        "</div></div>",
-        unsafe_allow_html=True,
+    _step(
+        1,
+        "Choose a transcript",
+        "Search a gene symbol, or paste a link to an NCBI nucleotide record. "
+        f"Works with curated RefSeq mRNA records (NM_) for <em>{html_escape(organism)}</em> "
+        "that have an annotated coding sequence.",
+        first=True,
     )
 
-    st.caption(
-        "Enter a **gene name** (e.g. GLI1) or a **direct NCBI URL** "
-        "(e.g. https://www.ncbi.nlm.nih.gov/nuccore/NM_005269.3). "
-        f"Only curated RefSeq mRNA records (NM_) for **{organism}** with an "
-        "annotated coding sequence can be used. To work with a pasted sequence, "
-        "use the **Filter DNA** or **Sequence Calculator** tabs."
-    )
-
-    with st.form(key="search_form"):
-        col_input, col_btn = st.columns([4, 1])
+    with st.form(key="search_form", border=False):
+        col_input, col_btn = st.columns([5, 1], vertical_alignment="bottom")
 
         with col_input:
             user_input = st.text_input(
-                "Input",
-                placeholder="GLI1  or  https://www.ncbi.nlm.nih.gov/nuccore/NM_005269.3",
+                "Gene symbol or NCBI link",
+                placeholder="GLI1, or https://www.ncbi.nlm.nih.gov/nuccore/NM_005269.3",
                 label_visibility="collapsed",
             )
         with col_btn:
-            search_btn = st.form_submit_button(
-                "Search", type="primary", use_container_width=True
-            )
+            search_btn = st.form_submit_button("Search", type="primary", width="stretch")
 
     if search_btn and user_input.strip():
         inp = user_input.strip()
@@ -695,12 +801,12 @@ with tab_main:
             accession = parse_ncbi_url(inp)
             if accession:
                 st.session_state.input_type = "url"
-                with st.spinner(f"Fetching GenBank record for {accession}…"):
+                with st.spinner(f"Fetching the GenBank record for {accession}…"):
                     if _load_transcript(accession, credentials):
                         st.session_state.gene = st.session_state.cds.accession
             else:
                 st.error(
-                    "Could not parse an accession from that URL. Use a link like "
+                    "That link doesn't contain an accession. Use a link like "
                     "https://www.ncbi.nlm.nih.gov/nuccore/NM_005269.3"
                 )
 
@@ -711,7 +817,7 @@ with tab_main:
             st.session_state.input_type = "gene_name"
             st.session_state.last_ncbi_query = initial_nucleotide_query(inp, organism)
 
-            with st.spinner("Querying NCBI Nucleotide…"):
+            with st.spinner("Searching NCBI Nucleotide…"):
                 try:
                     st.session_state.summaries = search_nucleotide(
                         inp, organism, retmax=100, **credentials
@@ -732,86 +838,93 @@ with tab_main:
 
         display_limit = int(st.session_state.variant_result_limit)
         results = st.session_state.summaries[:display_limit]
+        total_found = len(st.session_state.summaries)
         st.markdown(
-            f"Showing **{len(results)}** of **{len(st.session_state.summaries)}** results. Select a variant:"
+            f'<p class="result-count">{total_found} matching transcript'
+            f'{"" if total_found == 1 else "s"}'
+            + (f", showing the first {len(results)}" if len(results) < total_found else "")
+            + ".</p>",
+            unsafe_allow_html=True,
         )
 
-        # Build HTML table
-        table_html = '<table class="variant-table"><thead><tr>'
-        table_html += "<th></th><th>Accession</th><th>Description</th><th>Length (bp)</th><th>NCBI Link</th>"
+        table_html = '<div class="table-wrap"><table class="variant-table"><thead><tr>'
+        table_html += '<th class="idx">#</th><th>Accession</th><th>Description</th>'
+        table_html += '<th class="num">Length</th><th>NCBI</th>'
         table_html += "</tr></thead><tbody>"
         for i, r in enumerate(results):
-            table_html += f"<tr>"
-            table_html += f'<td style="text-align:center;">{i + 1}</td>'
+            table_html += "<tr>"
+            table_html += f'<td class="idx">{i + 1}</td>'
             table_html += f'<td><code>{html_escape(r["accession"])}</code></td>'
             table_html += f'<td>{html_escape(r["title"])}</td>'
-            table_html += f'<td style="text-align:right;">{r["length"]:,}</td>'
-            table_html += f'<td><a href="{html_escape(r["link"])}" target="_blank">View</a></td>'
+            table_html += f'<td class="num">{r["length"]:,} bp</td>'
+            table_html += (
+                f'<td><a href="{html_escape(r["link"])}" target="_blank" rel="noopener">'
+                f'Open<span class="sr-only"> {html_escape(r["accession"])} in NCBI</span></a></td>'
+            )
             table_html += "</tr>"
-        table_html += "</tbody></table>"
+        table_html += "</tbody></table></div>"
         st.markdown(table_html, unsafe_allow_html=True)
 
-        st.selectbox(
-            "How many gene input results should be shown?",
-            options=[10, 50, 100],
-            key="variant_result_limit",
-            help="This adjusts the Gene Input & Variant Selection result count.",
-        )
-
-        # ── Post-Search Query Refinement ──────────────────────────────
-        if st.session_state.last_ncbi_query:
-            st.markdown("---")
-            st.markdown("##### Refine NCBI Search Query")
-            st.caption(
-                "The query string below was used for the initial search. "
-                "Edit it to add, remove, or modify search terms, then click **Run Refined Search**. "
-                "The app always adds this scope on the server: "
-                f"`{nucleotide_scope_filter(organism)}`"
-            )
-            refined_query = st.text_input(
-                "NCBI Query String",
-                value=st.session_state.last_ncbi_query,
-                key="refined_query_input",
-                help="Edit this Entrez query string and re-run to refine results.",
-            )
-            if st.button("Run Refined Search", key="run_refined_search", use_container_width=True):
-                credentials = _require_ncbi_credentials()
-                st.session_state.last_ncbi_query = refined_query
-                with st.spinner("Running refined NCBI query…"):
-                    try:
-                        refined_results = run_refined_nucleotide_search(
-                            refined_query, organism, retmax=100, **credentials
-                        )
-                    except Exception as e:
-                        _show_ncbi_error("Refined search failed", e)
-                    else:
-                        if not refined_results:
-                            st.warning(
-                                "Refined search returned no curated RefSeq mRNA (NM_) records "
-                                f"for {organism}. Try adjusting your query."
-                            )
-                        else:
-                            st.session_state.summaries = refined_results
-                            st.rerun()
-            st.markdown("---")
-
         # Selection UI
-        options = [f'{r["accession"]}  —  {r["title"][:80]}  ({r["length"]:,} bp)' for r in results]
-        with st.form(key="variant_selection_form"):
-            selected = st.selectbox("Choose a variant", options, index=0)
-            select_btn = st.form_submit_button(
-                "Use Selected Variant",
-                type="primary",
-                use_container_width=True,
-            )
+        options = [f'{r["accession"]}: {r["title"][:80]} ({r["length"]:,} bp)' for r in results]
+        with st.form(key="variant_selection_form", border=False):
+            vcol_pick, vcol_go = st.columns([3, 1], vertical_alignment="bottom")
+            with vcol_pick:
+                selected = st.selectbox("Choose a variant", options, index=0)
+            with vcol_go:
+                select_btn = st.form_submit_button(
+                    "Use Selected Variant", type="primary", width="stretch"
+                )
 
         if select_btn:
             credentials = _require_ncbi_credentials()
             idx = options.index(selected)
             chosen = results[idx]
-            with st.spinner(f'Fetching CDS for {chosen["accession"]}…'):
+            with st.spinner(f'Fetching the coding sequence for {chosen["accession"]}…'):
                 if _load_transcript(chosen["accession"], credentials):
                     st.rerun()
+
+        ocol_rows, ocol_refine = st.columns([1, 3], vertical_alignment="bottom")
+        with ocol_rows:
+            st.selectbox(
+                "Rows shown",
+                options=[10, 50, 100],
+                key="variant_result_limit",
+            )
+
+        # ── Post-Search Query Refinement ──────────────────────────────
+        if st.session_state.last_ncbi_query:
+            with ocol_refine:
+                with st.expander("Refine the NCBI query"):
+                    st.caption(
+                        "Edit the Entrez query that produced these results, then run it again. "
+                        "The app always adds this scope on the server: "
+                        f"`{nucleotide_scope_filter(organism)}`"
+                    )
+                    refined_query = st.text_input(
+                        "NCBI Query String",
+                        value=st.session_state.last_ncbi_query,
+                        key="refined_query_input",
+                    )
+                    if st.button("Run Refined Search", key="run_refined_search"):
+                        credentials = _require_ncbi_credentials()
+                        st.session_state.last_ncbi_query = refined_query
+                        with st.spinner("Running the refined query…"):
+                            try:
+                                refined_results = run_refined_nucleotide_search(
+                                    refined_query, organism, retmax=100, **credentials
+                                )
+                            except Exception as e:
+                                _show_ncbi_error("Refined search failed", e)
+                            else:
+                                if not refined_results:
+                                    st.warning(
+                                        "The refined query found no curated RefSeq mRNA (NM_) "
+                                        f"records for {organism}. Try different terms."
+                                    )
+                                else:
+                                    st.session_state.summaries = refined_results
+                                    st.rerun()
 
     # ── CDS display ──────────────────────────────────────────────────
 
@@ -827,79 +940,63 @@ with tab_main:
             f"{organism}, so it was cleared. Search again."
         )
 
+    if cds is None and not st.session_state.summaries:
+        st.caption(
+            "Working with a raw sequence instead? Use the **Filter DNA** or "
+            "**Sequence Calculator** tab."
+        )
+
     if cds is not None:
         filtered = filter_dna(cds.cds_dna)
         link = f"https://www.ncbi.nlm.nih.gov/nuccore/{cds.accession}?from={cds.cds_start}&to={cds.cds_end}"
-
-        st.markdown(
-            f'<span class="status-pill status-success">● Found</span> &nbsp; '
-            f"**{html_escape(cds.description)}**",
-            unsafe_allow_html=True,
-        )
-        st.markdown(
-            f"Accession: **{cds.accession}** &nbsp;|&nbsp; "
-            f"Organism: **{cds.organism or organism}** (taxid {cds.taxonomy_id}) &nbsp;|&nbsp; "
-            f"[NCBI Link]({link})"
-        )
-        st.markdown(f"CDS span: **{cds.cds_start}..{cds.cds_end}** &nbsp;|&nbsp; Filtered bases: **{len(filtered)}**")
-
-        # ── Sequence Summary Statistics ───────────────────────────────
-        st.markdown("#### Sequence Summary")
         cds_length = len(filtered)
         protein_size = cds_length // 3
-        scol1, scol2, scol3 = st.columns(3)
-        with scol1:
-            st.metric("Total CDS Length", f"{cds_length:,} bp")
-        with scol2:
-            st.metric("Protein Size", f"{protein_size:,} aa")
-        with scol3:
-            # Amplicon size will be calculated dynamically when primers are available
-            _fwd_for_stats = filter_dna(st.session_state.fwd_primer).upper() if st.session_state.fwd_primer else ""
-            _rev_for_stats = filter_dna(st.session_state.rev_primer).upper() if st.session_state.rev_primer else ""
-            if _fwd_for_stats and _rev_for_stats:
-                _fwd_pos = find_primer_in_sequence(_fwd_for_stats, filtered)
-                _rev_rc = reverse_complement(_rev_for_stats)
-                _rev_rc_pos = find_primer_in_sequence(_rev_rc, filtered)
-                if _fwd_pos is not None and _rev_rc_pos is not None:
-                    _amplicon_size = (_rev_rc_pos + len(_rev_rc)) - _fwd_pos
-                    st.metric("Amplicon Size", f"{_amplicon_size:,} bp")
-                else:
-                    st.metric("Amplicon Size", "— (verify primers)")
-            else:
-                st.metric("Amplicon Size", "— (enter primers)")
+        organism_name = cds.organism or organism
+        taxid_note = f"taxid {cds.taxonomy_id}" if cds.taxonomy_id else ""
 
-        with st.expander("ORIGIN (GenBank-formatted CDS)", expanded=False):
-            st.code(format_origin_block(filtered), language=None)
+        st.markdown(
+            '<div class="transcript">'
+            '<div class="tx-top">'
+            f'<span class="tx-acc">{html_escape(cds.accession)}</span>'
+            f'<a class="tx-link" href="{html_escape(link)}" target="_blank" rel="noopener">Open in NCBI</a>'
+            "</div>"
+            f'<div class="tx-desc">{html_escape(cds.description)}</div>'
+            '<dl class="tx-facts">'
+            f"<div><dt>Coding sequence</dt><dd>{cds_length:,} bp</dd></div>"
+            f"<div><dt>Protein</dt><dd>{protein_size:,} aa</dd></div>"
+            f"<div><dt>CDS span</dt><dd>{cds.cds_start}..{cds.cds_end}</dd></div>"
+            f"<div><dt>Organism</dt><dd><em>{html_escape(organism_name)}</em>"
+            f'<span class="tx-sub">{html_escape(taxid_note)}</span></dd></div>'
+            "</dl></div>",
+            unsafe_allow_html=True,
+        )
 
-        if cds.translation:
-            with st.expander("Amino-Acid Translation", expanded=False):
-                st.code(cds.translation, language=None)
-
-        with st.expander("Filtered DNA (continuous)", expanded=False):
-            st.code(format_filtered_dna(filtered), language=None)
-
-        st.markdown('<div class="gradient-divider"></div>', unsafe_allow_html=True)
+        with st.expander("View the sequences", expanded=False):
+            seq_tabs = st.tabs(
+                ["ORIGIN (GenBank format)", "Filtered DNA"]
+                + (["Protein translation"] if cds.translation else [])
+            )
+            with seq_tabs[0]:
+                st.code(format_origin_block(filtered), language=None)
+            with seq_tabs[1]:
+                st.code(format_filtered_dna(filtered), language=None)
+            if cds.translation:
+                with seq_tabs[2]:
+                    st.code(cds.translation, language=None, wrap_lines=True)
 
         # ── STEP 2 — PMC Primer Search ───────────────────────────────
 
-        st.markdown(
-            '<div class="card"><div class="card-title">'
-            '<span class="step-indicator">2</span> PMC Full-Text Primer Search &amp; Auto-Verification'
-            "</div></div>",
-            unsafe_allow_html=True,
-        )
-
         pmc_budget = configured_pmc_article_budget()
-        st.caption(
-            "Searches PubMed Central for open-access papers with PCR primers. "
-            "Extracts primer sequences from full-text, detects Forward/Reverse, "
-            "and verifies them against the CDS. Each search scans at most "
-            f"**{pmc_budget}** unique articles, including the broader fallback."
+        _step(
+            2,
+            "Find published primers",
+            "Searches open-access articles in PubMed Central for primer pairs, works out "
+            "which primer is forward and which is reverse, and keeps only pairs that bind "
+            f"this coding sequence. Each search reads at most {pmc_budget} articles, "
+            "including a broader fallback search.",
         )
 
-        pmc_btn = st.button(
-            "Search PMC for Primers", type="primary", use_container_width=True
-        )
+        pmc_btn = st.button("Search PMC for Primers", type="primary")
 
         if pmc_btn:
             credentials = _require_ncbi_credentials()
@@ -910,7 +1007,7 @@ with tab_main:
                 title = article.get("title", "Untitled article")
                 progress.progress(
                     min(done / max(total, 1), 1.0),
-                    text=f"Scanning article {done}/{total}: {title[:60]}…",
+                    text=f"Reading article {done} of {total}: {title[:60]}…",
                 )
 
             search = search_pmc_for_primer_pairs(
@@ -946,54 +1043,50 @@ with tab_main:
             if summary["partial"]:
                 st.warning(f"**Partial results.** {summary['notice']}")
             scope_note = (
-                f"Scanned **{summary['articles']}** unique PMC article(s) "
-                f"(budget {summary['budget']})"
+                f"Read {summary['articles']} PMC article"
+                f"{'' if summary['articles'] == 1 else 's'} (limit {summary['budget']})"
             )
             if summary["broad_fallback"]:
-                scope_note += ", including the broader gene-mention fallback"
+                scope_note += ", including the broader gene-mention search"
             if summary["budget_exhausted"]:
-                scope_note += ". The article budget was reached"
+                scope_note += ". The article limit was reached"
             st.caption(scope_note + ".")
 
         # ── Display verified results ─────────────────────────────────
 
         if st.session_state.verified_pairs:
             pairs = st.session_state.verified_pairs
-            st.success(f"Found **{len(pairs)}** verified primer pair(s)!")
+            st.success(
+                f"Found **{len(pairs)}** primer pair{'' if len(pairs) == 1 else 's'} that "
+                f"{'binds' if len(pairs) == 1 else 'bind'} this coding sequence. "
+                + ("It is" if len(pairs) == 1 else "The first one is")
+                + " filled in below."
+            )
 
             for idx, pair in enumerate(pairs):
-                exp_title = f"Pair {idx + 1}  —  {pair.source_pmcid}  |  {pair.title[:70]}"
+                exp_title = f"Pair {idx + 1}: {pair.source_pmcid}, {pair.title[:70]}"
                 pair_check = verify_primer_pair(pair.forward, pair.reverse, filtered)
                 with st.expander(exp_title, expanded=(idx == 0)):
                     if _match_label(pair_check):
-                        st.markdown(_match_label_html(cds), unsafe_allow_html=True)
+                        st.markdown(f'<div class="pill-row">{_match_label_html(cds)}</div>', unsafe_allow_html=True)
 
-                    st.markdown("**Forward Primer:**")
-                    st.code(
-                        f"Forward Primer: (CDS sense, pos {pair.fwd_position})\n"
-                        f"5'-{pair.forward}-3'",
-                        language=None,
-                    )
+                    pc1, pc2, pc3 = st.columns(3)
+                    with pc1:
+                        _primer_label("fwd", "Forward", f"sense strand, position {pair.fwd_position}")
+                        st.code(f"5'-{pair.forward}-3'", language=None, wrap_lines=True)
+                    with pc2:
+                        _primer_label("rev", "Reverse", f"antisense strand, position {pair.rev_position}")
+                        st.code(f"5'-{pair.reverse}-3'", language=None, wrap_lines=True)
+                    with pc3:
+                        _primer_label("rc", "Reverse Complement", "of the reverse primer")
+                        st.code(f"5'-{pair.reverse_comp}-3'", language=None, wrap_lines=True)
 
-                    st.markdown("**Reverse Primer:**")
-                    st.code(
-                        f"Reverse Primer: (CDS antisense, pos {pair.rev_position})\n"
-                        f"5'-{pair.reverse}-3'",
-                        language=None,
-                    )
+                    ref_html = _ref_links_html(pair)
+                    if ref_html:
+                        st.markdown(ref_html, unsafe_allow_html=True)
 
-                    st.markdown("**Reverse Complement:**")
-                    st.code(
-                        f"Reverse Complement: 5'-{pair.reverse_comp}-3'",
-                        language=None,
-                    )
-
-                    # Clickable reference links
-                    ref_md = _make_ref_links(pair)
-                    if ref_md:
-                        st.markdown(f"**Reference:** {ref_md}")
-
-                    if st.button(f"Select this pair for report (Double Check Species in PMC Report)", key=f"use_pair_{idx}", type="primary"):
+                    st.caption("Check that the article used the same species before you rely on this pair.")
+                    if st.button("Use this pair for the report", key=f"use_pair_{idx}"):
                         st.session_state.fwd_primer = pair.forward
                         st.session_state.rev_primer = pair.reverse
                         st.session_state.reference = pair.citation
@@ -1002,14 +1095,16 @@ with tab_main:
         elif st.session_state.auto_search_done and not st.session_state.verified_pairs:
             if st.session_state.pmc_articles:
                 st.warning(
-                    "No verified primer pairs found in PMC full text. "
-                    "Use **Step 3** below to paste primers manually."
+                    "None of the articles had a primer pair that binds this coding sequence. "
+                    "Enter primers yourself in step 3."
                 )
             elif not (summary and summary["partial"]):
-                st.warning("No PMC articles found. Try manual primer input in Step 3.")
+                st.warning("No PMC articles were found for this gene. Enter primers yourself in step 3.")
 
         if st.session_state.pmc_articles:
-            with st.expander("All PMC articles scanned", expanded=False):
+            n_articles = len(st.session_state.pmc_articles)
+            with st.expander(f"Articles read ({n_articles})", expanded=False):
+                lines = []
                 for art in st.session_state.pmc_articles:
                     pmcid = art.get("pmcid", "")
                     doi = art.get("doi", "")
@@ -1020,24 +1115,21 @@ with tab_main:
                     if doi:
                         doi_url = f"https://doi.org/{doi}" if not doi.startswith("http") else doi
                         links_parts.append(f"[DOI]({doi_url})")
-                    link_str = " · ".join(links_parts) if links_parts else ""
-                    st.markdown(f"- **{pmcid}** | {art['title']} {link_str}")
-
-        st.markdown('<div class="gradient-divider"></div>', unsafe_allow_html=True)
+                    link_str = ", ".join(links_parts)
+                    lines.append(f"- {art['title']}" + (f" ({link_str})" if link_str else ""))
+                st.markdown("\n".join(lines))
 
         # ── STEP 3 — Manual Primer Input ─────────────────────────────
 
-        st.markdown(
-            '<div class="card"><div class="card-title">'
-            '<span class="step-indicator">3</span> Primer Input &amp; Verification'
-            "</div>"
-            '<span style="color:#a1a1aa;font-size:0.82rem;">'
-            "Auto-populated from Step 2 if a verified pair was found. Edit or enter manually."
-            "</span></div>",
-            unsafe_allow_html=True,
+        _step(
+            3,
+            "Check your primers",
+            "Filled in from step 2 when a pair was found. You can edit them or enter your own; "
+            "they are checked against the coding sequence as you type.",
         )
 
-        pcol1, pcol2 = st.columns(2)
+        primer_box = st.container(key="primer-inputs")
+        pcol1, pcol2 = primer_box.columns(2)
         with pcol1:
             fwd_input = st.text_input(
                 "Forward Primer",
@@ -1052,47 +1144,47 @@ with tab_main:
             )
 
         ref_input = st.text_area(
-            "Reference Citation",
+            "Reference",
             value=st.session_state.reference,
             height=80,
-            placeholder="Paste the full citation here…",
+            placeholder="Paste the full citation for the primer source",
         )
 
-        with st.expander("Or paste text containing 5'-...-3' primer notation", expanded=False):
+        with st.expander("Pull primers out of pasted text", expanded=False):
             raw_snippet = st.text_area(
-                "Paste abstract / methods text",
+                "Paste methods or table text that has primers written as 5'-…-3'",
                 height=120,
-                placeholder="The tool will regex-extract primer sequences from this text…",
+                placeholder="Forward primer: 5'-AGCGTGAGCCTGAATCTGTG-3'\nReverse primer: 5'-CAGCATGTACTGGGCTTTGAA-3'",
                 key="raw_snippet",
             )
             if raw_snippet:
                 found_directed = extract_primers_with_direction(raw_snippet)
                 if found_directed:
-                    st.markdown("**Extracted sequences:**")
+                    st.markdown("**Sequences found**")
                     for ep in found_directed:
-                        dir_label = f" [{ep.direction}]" if ep.direction else ""
+                        dir_label = f" {ep.direction}" if ep.direction else ""
                         if ep.direction == "forward":
                             pos = find_primer_in_sequence(ep.sequence, filtered)
                             tag = (
-                                f'<span class="status-pill status-success">● Matches sense strand, pos {pos}</span>'
+                                _pill(f"Matches sense strand, position {pos}", "success")
                                 if pos is not None
-                                else '<span class="status-pill status-warning">● No valid forward-primer CDS match</span>'
+                                else _pill("Doesn't match the sense strand", "warning")
                             )
                         elif ep.direction == "reverse":
                             pos = find_primer_in_sequence(ep.sequence, reverse_complement(filtered))
                             tag = (
-                                f'<span class="status-pill status-success">● Matches antisense strand, pos {pos}</span>'
+                                _pill(f"Matches antisense strand, position {pos}", "success")
                                 if pos is not None
-                                else '<span class="status-pill status-warning">● No valid reverse-primer CDS match</span>'
+                                else _pill("Doesn't match the antisense strand", "warning")
                             )
                         else:
                             pos, strand = find_primer_on_either_strand(ep.sequence, filtered)
                             tag = (
-                                f'<span class="status-pill status-success">● Maps ({strand}, pos {pos})</span>'
+                                _pill(f"Matches {strand} strand, position {pos}", "success")
                                 if pos is not None
-                                else '<span class="status-pill status-warning">● No CDS match</span>'
+                                else _pill("Not in the coding sequence", "warning")
                             )
-                        st.markdown(f'`{ep.sequence}`{dir_label} {tag}', unsafe_allow_html=True)
+                        st.markdown(f'`{ep.sequence}`{dir_label} &nbsp;{tag}', unsafe_allow_html=True)
 
                     fwd_c = [ep for ep in found_directed if ep.direction == "forward"]
                     rev_c = [ep for ep in found_directed if ep.direction == "reverse"]
@@ -1102,110 +1194,89 @@ with tab_main:
                             st.success(
                                 f"{MATCH_LABEL} ({cds.accession}): pair found in pasted text."
                             )
-                            if st.button("Use this pair", type="primary"):
+                            if st.button("Use this pair"):
                                 st.session_state.fwd_primer = result["forward_seq"]
                                 st.session_state.rev_primer = result["reverse_seq"]
                                 st.rerun()
                 else:
-                    st.warning("No primer patterns found in the pasted text.")
+                    st.warning("No primers written as 5'-…-3' were found in the pasted text.")
 
         if fwd_input and rev_input:
             fwd_clean = filter_dna(fwd_input.strip()).upper()
             rev_clean = filter_dna(rev_input.strip()).upper()
-
-            st.markdown("#### Verification")
             result = verify_primer_pair(fwd_clean, rev_clean, filtered)
+            rev_comp = reverse_complement(rev_clean)
 
-            vcol1, vcol2 = st.columns(2)
+            vcol1, vcol2, vcol3 = st.columns(3)
             with vcol1:
                 if result["fwd_maps"]:
-                    st.code(
-                        f"Forward Primer: (CDS sense, pos {result['fwd_sense_pos']})\n"
-                        f"5'-{fwd_clean}-3'",
-                        language=None,
-                    )
-                    st.markdown(
-                        f'<span class="status-pill status-success">● sense strand, pos {result["fwd_sense_pos"]}</span>',
-                        unsafe_allow_html=True,
-                    )
+                    pill = _pill(f"Sense strand, position {result['fwd_sense_pos']}", "success")
                 elif result["fwd_antisense_pos"] is not None:
-                    st.code(f"FWD: {fwd_clean}", language=None)
-                    st.markdown(
-                        '<span class="status-pill status-error">● Found only on antisense strand; forward primers must match the CDS sense strand</span>',
-                        unsafe_allow_html=True,
-                    )
+                    pill = _pill("Only on the antisense strand", "error")
                 else:
-                    st.code(f"FWD: {fwd_clean}", language=None)
-                    st.markdown(
-                        '<span class="status-pill status-error">● Not found in CDS</span>',
-                        unsafe_allow_html=True,
-                    )
+                    pill = _pill("Not in the coding sequence", "error")
+                _primer_label("fwd", "Forward", pill=pill)
+                st.code(f"5'-{fwd_clean}-3'", language=None, wrap_lines=True)
             with vcol2:
                 if result["rev_maps"]:
-                    st.code(
-                        f"Reverse Primer: (CDS antisense, pos {result['reverse_antisense_binding_pos']})\n"
-                        f"5'-{rev_clean}-3'",
-                        language=None,
-                    )
-                    st.markdown(
-                        f'<span class="status-pill status-success">● antisense strand, pos {result["reverse_antisense_binding_pos"]}</span>',
-                        unsafe_allow_html=True,
+                    pill = _pill(
+                        f"Antisense strand, position {result['reverse_antisense_binding_pos']}", "success"
                     )
                 elif result["rev_sense_pos"] is not None:
-                    st.code(f"REV: {rev_clean}", language=None)
-                    st.markdown(
-                        '<span class="status-pill status-error">● Found only on the CDS sense strand; reverse primers must bind the antisense strand</span>',
-                        unsafe_allow_html=True,
-                    )
+                    pill = _pill("Only on the sense strand", "error")
                 else:
-                    st.code(f"REV: {rev_clean}", language=None)
-                    st.markdown(
-                        '<span class="status-pill status-error">● Not found in CDS</span>',
-                        unsafe_allow_html=True,
-                    )
+                    pill = _pill("Not in the coding sequence", "error")
+                _primer_label("rev", "Reverse", pill=pill)
+                st.code(f"5'-{rev_clean}-3'", language=None, wrap_lines=True)
+            with vcol3:
+                _primer_label("rc", "Reverse Complement", "of the reverse primer")
+                st.code(f"5'-{rev_comp}-3'", language=None, wrap_lines=True)
 
-            rev_comp = reverse_complement(rev_clean)
-            st.markdown("**Reverse Complement:**")
-            st.code(f"Reverse Complement: 5'-{rev_comp}-3'", language=None)
+            if not result["fwd_maps"] and result["fwd_antisense_pos"] is not None:
+                st.caption("A forward primer has to match the sense strand of the coding sequence.")
+            if not result["rev_maps"] and result["rev_sense_pos"] is not None:
+                st.caption(
+                    "A reverse primer has to bind the antisense strand. Check that it isn't "
+                    "already written as its reverse complement."
+                )
 
             if result["both_map"]:
-                # Calculate and display amplicon size in verification context
                 _fwd_p = result["fwd_sense_pos"]
-                _rev_rc = reverse_complement(rev_clean)
-                _rev_rc_p = find_primer_in_sequence(_rev_rc, filtered)
+                _rev_rc_p = find_primer_in_sequence(rev_comp, filtered)
+                st.success(f"{_match_label(result)} ({cds.accession})")
                 if _fwd_p is not None and _rev_rc_p is not None:
-                    _amp = (_rev_rc_p + len(_rev_rc)) - _fwd_p
-                    st.info(f" **Amplicon Size:** {_amp:,} bp (from Forward primer start to Reverse primer target end)")
-
+                    st.markdown(
+                        _amplicon_map_html(cds_length, _fwd_p, len(fwd_clean), _rev_rc_p, len(rev_comp)),
+                        unsafe_allow_html=True,
+                    )
                 st.markdown(
-                    '<span class="primer-badge primer-warning">MANUALLY VERIFY SEQUENCE AND PRIMER SOURCES!</span>',
+                    '<div class="check-note">Before you order, check the sequence and the '
+                    "primer source yourself, including the species the article used.</div>",
                     unsafe_allow_html=True,
                 )
-                st.success(f"{_match_label(result)} ({cds.accession})")
-
-        st.markdown('<div class="gradient-divider"></div>', unsafe_allow_html=True)
 
         # ── STEP 4 — Generate Report ─────────────────────────────────
 
-        st.markdown(
-            '<div class="card"><div class="card-title">'
-            '<span class="step-indicator">4</span> Generate Formatted Report'
-            "</div></div>",
-            unsafe_allow_html=True,
+        _step(
+            4,
+            "Download the report",
+            "The report lists the transcript, its coding sequence with both primer sites "
+            "highlighted, the protein translation, the primers and the reference.",
         )
 
-        generate_btn = st.button(
-            "Generate Report", type="primary", use_container_width=True
-        )
+        generate_btn = st.button("Generate Report", type="primary")
         if generate_btn:
             if not fwd_input or not rev_input:
-                st.error("Please enter both primers before generating a report.")
+                st.error("Enter both primers in step 3 to make a report.")
             else:
                 fwd_clean = filter_dna(fwd_input.strip()).upper()
                 rev_clean = filter_dna(rev_input.strip()).upper()
                 verification = verify_primer_pair(fwd_clean, rev_clean, filtered)
                 if not verification["both_map"]:
-                    st.error("Both primers must be verified against the CDS before generating a report.")
+                    st.error(
+                        "Both primers have to match the coding sequence before you can make a "
+                        "report. Fix the primers marked in step 3."
+                    )
                 else:
                     report_text, report_html = _build_report(
                         gene=st.session_state.gene,
@@ -1219,42 +1290,42 @@ with tab_main:
                     st.session_state.final_report_html = report_html
 
         if st.session_state.final_report:
-            st.markdown(_match_label_html(cds), unsafe_allow_html=True)
+            report_basename = f"{st.session_state.gene.upper()}_primer_report"
+            pdf_bytes = build_report_pdf(st.session_state.final_report)
+            docx_bytes = build_report_docx(st.session_state.final_report)
+            st.markdown(f'<div class="pill-row">{_match_label_html(cds)}</div>', unsafe_allow_html=True)
+            dcol1, dcol2, dcol3 = st.columns(3)
+            with dcol1:
+                st.download_button(
+                    label="Download PDF",
+                    data=pdf_bytes,
+                    file_name=f"{report_basename}.pdf",
+                    mime="application/pdf",
+                    width="stretch",
+                )
+            with dcol2:
+                st.download_button(
+                    label="Download Word file",
+                    data=docx_bytes,
+                    file_name=f"{report_basename}.docx",
+                    mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    width="stretch",
+                )
+            with dcol3:
+                st.download_button(
+                    label="Download .txt",
+                    data=st.session_state.final_report,
+                    file_name=f"{report_basename}.txt",
+                    mime="text/plain",
+                    width="stretch",
+                )
             st.markdown(
                 f'<div class="report-box">{st.session_state.final_report_html}</div>',
                 unsafe_allow_html=True,
             )
-            report_basename = f"{st.session_state.gene.upper()}_primer_report"
-            pdf_bytes = build_report_pdf(st.session_state.final_report)
-            docx_bytes = build_report_docx(st.session_state.final_report)
-            dcol1, dcol2, dcol3 = st.columns(3)
-            with dcol1:
-                st.download_button(
-                    label="Download as a .TXT File",
-                    data=st.session_state.final_report,
-                    file_name=f"{report_basename}.txt",
-                    mime="text/plain",
-                    use_container_width=True,
-                )
-            with dcol2:
-                st.download_button(
-                    label="Download as a PDF",
-                    data=pdf_bytes,
-                    file_name=f"{report_basename}.pdf",
-                    mime="application/pdf",
-                    use_container_width=True,
-                )
-            with dcol3:
-                st.download_button(
-                    label="Download as a Word",
-                    data=docx_bytes,
-                    file_name=f"{report_basename}.docx",
-                    mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                    use_container_width=True,
-                )
 
     elif st.session_state.gene and st.session_state.input_type != "gene_name":
-        st.warning("No CDS found. Check the input and try again.")
+        st.warning("No coding sequence was found for that record. Check the link and try again.")
 
 
 # ═══════════════════════════════════════════════════════════════════
@@ -1263,23 +1334,20 @@ with tab_main:
 
 with tab_filter:
     st.markdown(
-        '<div class="card"><div class="card-title">'
-        "Filter DNA Utility"
-        "</div></div>",
+        '<div class="tool-title" role="heading" aria-level="2">Filter DNA</div>'
+        '<p class="step-lede">Paste a sequence in any format. FASTA header lines (starting '
+        "with &gt;) are skipped, and every other character that isn't A, C, G, T or U is "
+        "removed, including numbers, spaces and line breaks. Based on the "
+        '<a href="http://www.bioinformatics.org/sms2/filter_dna.html" target="_blank" rel="noopener">'
+        "SMS2 Filter DNA</a> tool.</p>",
         unsafe_allow_html=True,
     )
 
-    st.caption(
-        "Paste raw, messy sequence data and get a clean, continuous DNA string. "
-        "Removes all spaces, line breaks, numbers, headers, and non-DNA characters. "
-        "Equivalent to [bioinformatics.org/sms2/filter_dna.html](http://www.bioinformatics.org/sms2/filter_dna.html)."
-    )
-
     filter_input = st.text_area(
-        "Paste raw sequence",
+        "Sequence to filter",
         height=200,
         placeholder=(
-            ">gi|12345|ref|NM_005269.3| Homo sapiens GLI1\n"
+            ">NM_005269.3 Homo sapiens GLI1\n"
             "   1 atgttcaact cgatgacccc accaccaatc agtagctatg\n"
             "  61 gcgagccctg ctgtctccgg ..."
         ),
@@ -1288,9 +1356,12 @@ with tab_filter:
 
     fcol1, fcol2 = st.columns([1, 1])
     with fcol1:
-        case_option = st.radio("Output case", ["lowercase", "UPPERCASE", "As-is"], horizontal=True)
+        case_option = st.radio("Letter case", ["lowercase", "UPPERCASE", "As-is"], horizontal=True)
     with fcol2:
-        line_width_filter = st.number_input("Characters per line (0 = no wrapping)", min_value=0, value=60, step=10)
+        line_width_filter = st.number_input(
+            "Characters per line", min_value=0, value=60, step=10,
+            help="Set to 0 to return one continuous line.",
+        )
 
     if filter_input:
         cleaned = filter_dna(filter_input)
@@ -1312,36 +1383,23 @@ with tab_filter:
 
         st.markdown(
             f'<div class="util-result">'
-            f'<div class="util-result-label label-filtered">Filtered DNA — {base_count:,} bases</div>'
+            f'<div class="util-result-label">Filtered DNA <span>{base_count:,} bases</span></div>'
             f'<div class="util-result-seq">{display_seq}</div>'
-            f'</div>',
+            f"</div>",
             unsafe_allow_html=True,
         )
-
-        # Base composition
-        comp_upper = cleaned.upper()
-        a_count = comp_upper.count("A")
-        t_count = comp_upper.count("T")
-        g_count = comp_upper.count("G")
-        c_count = comp_upper.count("C")
-        gc_pct = (g_count + c_count) / max(base_count, 1) * 100
-
-        st.markdown(
-            f"**Base composition:** "
-            f"A={a_count:,} · T={t_count:,} · G={g_count:,} · C={c_count:,} · "
-            f"GC%={gc_pct:.1f}%"
-        )
+        st.markdown(_base_composition_html(cleaned), unsafe_allow_html=True)
 
         st.download_button(
-            label="Download Filtered Sequence",
+            label="Download filtered sequence",
             data=display_seq,
             file_name="filtered_dna.txt",
             mime="text/plain",
-            use_container_width=True,
         )
 
     else:
-        st.info("Paste a sequence above to filter it.")
+        st.markdown('<p class="empty">The cleaned sequence and its base composition show up here.</p>',
+                    unsafe_allow_html=True)
 
 
 # ═══════════════════════════════════════════════════════════════════
@@ -1350,33 +1408,28 @@ with tab_filter:
 
 with tab_calc:
     st.markdown(
-        '<div class="card"><div class="card-title">'
-        "Sequence Calculator"
-        "</div></div>",
+        '<div class="tool-title" role="heading" aria-level="2">Sequence Calculator</div>'
+        '<p class="step-lede">Paste a DNA sequence to get its reverse, complement and '
+        "reverse complement. FASTA header lines and non-DNA characters are removed first.</p>",
         unsafe_allow_html=True,
     )
 
-    st.caption(
-        "Paste a DNA sequence and get three transformations: "
-        "**Reverse**, **Complement**, and **Reverse Complement**."
-    )
-
     calc_input = st.text_area(
-        "Paste DNA sequence",
+        "DNA sequence",
         height=150,
-        placeholder="ATGTTCAACTCGATGACCCCACCACCAATC...",
+        placeholder="ATGTTCAACTCGATGACCCCACCACCAATC",
         key="calc_input",
     )
 
     calc_case = st.radio(
-        "Output case", ["Preserve original", "lowercase", "UPPERCASE"],
+        "Letter case", ["Preserve original", "lowercase", "UPPERCASE"],
         horizontal=True, key="calc_case",
     )
 
     if calc_input:
         clean_seq = filter_dna(calc_input)
         if not clean_seq:
-            st.error("No valid DNA characters found in the input.")
+            st.error("That text has no DNA letters (A, C, G, T or U). Paste a DNA sequence.")
         else:
             seq_reverse = reverse_only(clean_seq)
             seq_complement = complement_only(clean_seq)
@@ -1393,43 +1446,20 @@ with tab_calc:
                 seq_rc = seq_rc.upper()
                 clean_seq = clean_seq.upper()
 
-            # Input echo
-            st.markdown(
-                f'<div class="util-result">'
-                f'<div class="util-result-label" style="color:#d4d4dc;">Input Sequence — {len(clean_seq):,} bases</div>'
-                f'<div class="util-result-seq">{clean_seq}</div>'
-                f'</div>',
-                unsafe_allow_html=True,
-            )
+            for label, detail, seq in (
+                ("Input", f"{len(clean_seq):,} bases", clean_seq),
+                ("Reverse", "read 3' to 5'", seq_reverse),
+                ("Complement", "paired bases, same direction", seq_complement),
+                ("Reverse Complement", "the opposite strand, read 5' to 3'", seq_rc),
+            ):
+                st.markdown(
+                    f'<div class="util-result">'
+                    f'<div class="util-result-label">{label} <span>{detail}</span></div>'
+                    f'<div class="util-result-seq">{seq}</div>'
+                    f"</div>",
+                    unsafe_allow_html=True,
+                )
 
-            # Reverse
-            st.markdown(
-                f'<div class="util-result">'
-                f'<div class="util-result-label label-reverse">Reverse</div>'
-                f'<div class="util-result-seq">{seq_reverse}</div>'
-                f'</div>',
-                unsafe_allow_html=True,
-            )
-
-            # Complement
-            st.markdown(
-                f'<div class="util-result">'
-                f'<div class="util-result-label label-complement">Complement</div>'
-                f'<div class="util-result-seq">{seq_complement}</div>'
-                f'</div>',
-                unsafe_allow_html=True,
-            )
-
-            # Reverse Complement
-            st.markdown(
-                f'<div class="util-result">'
-                f'<div class="util-result-label label-rc">Reverse Complement</div>'
-                f'<div class="util-result-seq">{seq_rc}</div>'
-                f'</div>',
-                unsafe_allow_html=True,
-            )
-
-            # Download all
             all_output = (
                 f"Input ({len(clean_seq)} bases):\n{clean_seq}\n\n"
                 f"Reverse:\n{seq_reverse}\n\n"
@@ -1437,12 +1467,12 @@ with tab_calc:
                 f"Reverse Complement:\n{seq_rc}\n"
             )
             st.download_button(
-                label="Download All Results",
+                label="Download all results",
                 data=all_output,
                 file_name="sequence_calculations.txt",
                 mime="text/plain",
-                use_container_width=True,
             )
 
     else:
-        st.info("Paste a sequence above to calculate transformations.")
+        st.markdown('<p class="empty">The reverse, complement and reverse complement show up here.</p>',
+                    unsafe_allow_html=True)

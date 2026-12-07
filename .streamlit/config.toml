@@ -1,0 +1,42 @@
+# Visual theme for the Gene Primer Lookup app.
+# Palette: a cool bench grey ground, spruce ink, and two dye colors that always
+# carry meaning: SYBR green for the forward primer, sense strand and matches;
+# ROX rose for the reverse primer and its reverse complement.
+
+[theme]
+base = "light"
+primaryColor = "#0F7B55"
+backgroundColor = "#F2F4F1"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#1B2A26"
+linkColor = "#0F7B55"
+borderColor = "#D6DDD8"
+showWidgetBorder = true
+codeBackgroundColor = "#F7F9F7"
+codeTextColor = "#1B2A26"
+baseRadius = "6px"
+buttonRadius = "6px"
+greenColor = "#0F7B55"
+greenBackgroundColor = "#E3F1EA"
+greenTextColor = "#0B5E41"
+yellowColor = "#8A5D0B"
+yellowBackgroundColor = "#F8EED9"
+yellowTextColor = "#5E4108"
+orangeColor = "#8A5D0B"
+orangeBackgroundColor = "#F8EED9"
+orangeTextColor = "#5E4108"
+redColor = "#B42318"
+redBackgroundColor = "#FBE9E7"
+redTextColor = "#8E1B12"
+blueColor = "#2F5D7C"
+blueBackgroundColor = "#E6EEF3"
+blueTextColor = "#244A63"
+font = "'Instrument Sans':https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap, sans-serif"
+codeFont = "'IBM Plex Mono':https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap, monospace"
+baseFontSize = 15
+headingFontWeights = [600, 600, 600, 600, 600, 600]
+
+[theme.sidebar]
+backgroundColor = "#E8EDE9"
+secondaryBackgroundColor = "#FFFFFF"
+borderColor = "#D0D8D2"
