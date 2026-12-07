@@ -160,7 +160,7 @@ def extract_primers_with_direction(text: str) -> list[ExtractedPrimer]:
     # Look for runs of 18-30 DNA bases that appear near "primer", "forward",
     # "reverse", "sense", "antisense", etc.
     primer_keyword_pattern = re.compile(
-        r"(?:primer|forward|reverse|sense|antisense|fwd|rev|F\s*:|R\s*:)",
+        r"(?:primer|forward|reverse|sense|antisense|\bfwd\b|\brev\b|\bF\s*:|\bR\s*:)",
         re.IGNORECASE,
     )
     bare_dna_pattern = re.compile(r"\b([ACGTUacgtu]{18,35})\b")
@@ -182,43 +182,49 @@ def extract_primers_with_direction(text: str) -> list[ExtractedPrimer]:
     return results
 
 
+# Direction keywords. Short forms ("F:", "R:", "fwd", "rev") must stand alone:
+# a bare substring search for "r:" also hits the end of "primer:", which
+# labelled every "Forward primer: 5'-...-3'" as reverse.
+_FWD_DIRECTION_PATTERNS = (
+    re.compile(r"\bforward"),
+    re.compile(r"\bfwd\b"),
+    re.compile(r"\bf\s*:"),
+    # "sense", but not "antisense" / "anti-sense" / "anti sense"
+    re.compile(r"(?<!anti-)(?<!anti )\bsense\b"),
+)
+_REV_DIRECTION_PATTERNS = (
+    re.compile(r"\breverse"),
+    re.compile(r"\brev\b"),
+    re.compile(r"\banti[-\s]?sense\b"),
+    re.compile(r"\br\s*:"),
+)
+
+
+def _last_keyword_position(text: str, patterns: tuple[re.Pattern[str], ...]) -> int:
+    """Start of the last match of any pattern in *text*, or -1."""
+    best = -1
+    for pattern in patterns:
+        for m in pattern.finditer(text):
+            best = max(best, m.start())
+    return best
+
+
 def _infer_direction(context: str, seq_position: int) -> str:
     """
     Inspect text surrounding a primer match to guess Forward vs Reverse.
 
-    Looks at the 250 characters *before* the sequence position for:
+    Looks at the text *before* the sequence position for:
       - "forward", "fwd", "sense" (not "antisense"), "F:" → forward
       - "reverse", "rev", "antisense", "R:" → reverse
 
-    The closest keyword wins if both are found.
+    Short forms match only as standalone tokens, so the "r:" at the end of
+    "primer:" is not read as a reverse label. The closest keyword wins if
+    both are found.
     """
     before = context[:seq_position].lower()
 
-    fwd_keywords = [
-        (before.rfind("forward"), "forward"),
-        (before.rfind(" fwd"), "forward"),
-        (before.rfind("f:"), "forward"),
-        (before.rfind("f :"), "forward"),
-    ]
-    rev_keywords = [
-        (before.rfind("reverse"), "reverse"),
-        (before.rfind(" rev"), "reverse"),
-        (before.rfind("antisense"), "reverse"),
-        (before.rfind("r:"), "reverse"),
-        (before.rfind("r :"), "reverse"),
-    ]
-
-    # Handle "sense" carefully — only count if NOT preceded by "anti"
-    sense_pos = before.rfind("sense")
-    if sense_pos != -1:
-        prefix_start = max(0, sense_pos - 5)
-        if "anti" in before[prefix_start:sense_pos]:
-            rev_keywords.append((sense_pos, "reverse"))
-        else:
-            fwd_keywords.append((sense_pos, "forward"))
-
-    best_fwd = max((pos for pos, _ in fwd_keywords if pos != -1), default=-1)
-    best_rev = max((pos for pos, _ in rev_keywords if pos != -1), default=-1)
+    best_fwd = _last_keyword_position(before, _FWD_DIRECTION_PATTERNS)
+    best_rev = _last_keyword_position(before, _REV_DIRECTION_PATTERNS)
 
     if best_fwd == -1 and best_rev == -1:
         return ""
