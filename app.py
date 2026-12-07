@@ -229,25 +229,30 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-def _has_secret_ncbi_credentials() -> bool:
-    """Return True when Streamlit secrets contain an NCBI email."""
-    if "ncbi" in st.secrets:
-        ncbi_secrets = st.secrets["ncbi"]
-        return bool(
-            str(ncbi_secrets.get("ncbi_email") or ncbi_secrets.get("email") or "").strip()
-        )
-    return bool(str(st.secrets.get("ncbi_email", "") or "").strip())
+
+def _get_server_ncbi_credentials() -> tuple[str, str]:
+    """Resolve the email and key together from one server configuration."""
+    if st.secrets.load_if_toml_exists():
+        config = st.secrets.get("ncbi", {})
+        configured_email = str(config.get("ncbi_email") or config.get("email") or "").strip()
+        if configured_email:
+            configured_key = str(config.get("ncbi_api_key") or config.get("api_key") or "").strip()
+            return configured_email, configured_key
+
+        configured_email = str(st.secrets.get("ncbi_email") or "").strip()
+        if configured_email:
+            configured_key = str(st.secrets.get("ncbi_api_key") or st.secrets.get("api_key") or "").strip()
+            return configured_email, configured_key
+
+    return "", ""
 
 
 # ── Sidebar config ───────────────────────────────────────────────────
 
+email, api_key = _get_server_ncbi_credentials()
 with st.sidebar:
     st.markdown("### Configuration")
-    if _has_secret_ncbi_credentials():
-        email = ""
-        api_key = ""
-        st.success("Logged in as ESFCOM Lab Member")
-    else:
+    if not email:
         email = st.text_input(
             "NCBI Email (required)",
             placeholder="you@example.com",
@@ -297,45 +302,14 @@ for key, default in {
 # ── Helpers ──────────────────────────────────────────────────────────
 
 
-def _get_ncbi_credentials() -> tuple[str, str]:
-    """Prefer Streamlit secrets when present, otherwise use manual sidebar input."""
-    secret_email = ""
-    secret_api_key = ""
-
-    if "ncbi" in st.secrets:
-        ncbi_secrets = st.secrets["ncbi"]
-        secret_email = str(
-            ncbi_secrets.get("ncbi_email") or ncbi_secrets.get("email") or ""
-        ).strip()
-        secret_api_key = str(
-            ncbi_secrets.get("ncbi_api_key") or ncbi_secrets.get("api_key") or ""
-        ).strip()
-    else:
-        secret_email = str(st.secrets.get("ncbi_email", "") or "").strip()
-        secret_api_key = str(
-            st.secrets.get("ncbi_api_key", "") or st.secrets.get("api_key", "") or ""
-        ).strip()
-
-    if secret_email:
-        return secret_email, secret_api_key
-
-    manual_email = email.strip()
-    manual_api_key = api_key.strip()
-    if manual_email:
-        return manual_email, manual_api_key
-
-    return "", ""
-
-
-def _set_entrez():
-    resolved_email, resolved_api_key = _get_ncbi_credentials()
-
+def _require_ncbi_credentials() -> dict[str, str | None]:
+    resolved_email = email.strip()
     if not resolved_email:
         st.error("Please enter your NCBI email in the sidebar or add it to Streamlit secrets.")
         st.stop()
-    Entrez.email = resolved_email
-    Entrez.api_key = resolved_api_key or None
 
+    # Explicit None prevents Biopython from using its module-level API key.
+    return {"email": resolved_email, "api_key": api_key.strip() or None}
 
 
 def _detect_input_type(text: str) -> str:
@@ -375,6 +349,7 @@ def _scan_pmc_articles_for_pairs(
     gene_name: str,
     filtered_cds: str,
     progress_label: str,
+    **credentials: str | None,
 ) -> list[VerifiedPrimerPair]:
     """Extract and verify primers across a batch of PMC articles."""
     verified_pairs: list[VerifiedPrimerPair] = []
@@ -387,7 +362,7 @@ def _scan_pmc_articles_for_pairs(
             text=f"Scanning article {i + 1}/{len(articles)}: {title[:60]}…",
         )
         try:
-            pairs = extract_and_verify_primers(art, gene_name, filtered_cds)
+            pairs = extract_and_verify_primers(art, gene_name, filtered_cds, **credentials)
             verified_pairs.extend(pairs)
         except Exception:
             continue
@@ -619,7 +594,7 @@ with tab_main:
             search_btn = st.form_submit_button("Search", use_container_width=True)
 
     if search_btn and user_input.strip():
-        _set_entrez()
+        credentials = _require_ncbi_credentials()
         inp = user_input.strip()
         input_type = _detect_input_type(inp)
 
@@ -639,7 +614,7 @@ with tab_main:
                 st.session_state.input_type = "url"
                 with st.spinner(f"Fetching GenBank record for {accession}…"):
                     try:
-                        cds = fetch_cds_by_accession(accession)
+                        cds = fetch_cds_by_accession(accession, **credentials)
                         st.session_state.cds = cds
                         st.session_state.selected_accession = accession
                     except Exception as e:
@@ -683,7 +658,7 @@ with tab_main:
             st.session_state.last_ncbi_query = _initial_query
 
             with st.spinner("Querying NCBI Nucleotide…"):
-                summaries = search_nucleotide(inp, organism, retmax=100)
+                summaries = search_nucleotide(inp, organism, retmax=100, **credentials)
                 st.session_state.summaries = summaries
 
     # ── Variant selection table ──────────────────────────────────────
@@ -735,12 +710,13 @@ with tab_main:
                 help="Edit this Entrez query string and re-run to refine results.",
             )
             if st.button("Run Refined Search", key="run_refined_search", use_container_width=True):
-                _set_entrez()
+                credentials = _require_ncbi_credentials()
                 st.session_state.last_ncbi_query = refined_query
                 with st.spinner("Running refined NCBI query…"):
                     try:
                         handle = Entrez.esearch(
                             db="nucleotide", term=refined_query, retmax=100, usehistory="y",
+                            **credentials,
                         )
                         record = Entrez.read(handle)
                         handle.close()
@@ -748,7 +724,9 @@ with tab_main:
                         if not ids:
                             st.warning("Refined search returned no results. Try adjusting your query.")
                         else:
-                            handle = Entrez.esummary(db="nucleotide", id=",".join(ids), retmax=100)
+                            handle = Entrez.esummary(
+                                db="nucleotide", id=",".join(ids), retmax=100, **credentials,
+                            )
                             raw_summaries = Entrez.read(handle)
                             handle.close()
                             refined_results = []
@@ -778,12 +756,12 @@ with tab_main:
             select_btn = st.form_submit_button("Use Selected Variant", use_container_width=True)
 
         if select_btn:
-            _set_entrez()
+            credentials = _require_ncbi_credentials()
             idx = options.index(selected)
             chosen = results[idx]
             with st.spinner(f'Fetching CDS for {chosen["accession"]}…'):
                 try:
-                    cds = fetch_cds_by_accession(chosen["accession"])
+                    cds = fetch_cds_by_accession(chosen["accession"], **credentials)
                     st.session_state.cds = cds
                     st.session_state.selected_accession = chosen["accession"]
                 except Exception as e:
@@ -861,19 +839,19 @@ with tab_main:
         pmc_btn = st.button("Search PMC for Primers", use_container_width=True)
 
         if pmc_btn:
-            _set_entrez()
+            credentials = _require_ncbi_credentials()
             org_short = "human" if "homo" in organism.lower() else "mouse"
             gene_name = st.session_state.gene
 
             with st.spinner("Searching PubMed Central…"):
-                articles = search_pmc_for_primers(gene_name, org_short, retmax=20)
+                articles = search_pmc_for_primers(gene_name, org_short, retmax=20, **credentials)
 
             all_articles = list(articles)
             all_verified: list[VerifiedPrimerPair] = []
 
             if not articles:
                 with st.spinner("No focused PMC hits found. Expanding to a broader PMC gene search…"):
-                    all_articles = search_pmc_for_gene_mentions(gene_name, retmax=100)
+                    all_articles = search_pmc_for_gene_mentions(gene_name, retmax=100, **credentials)
 
                 if not all_articles:
                     st.session_state.pmc_articles = []
@@ -890,6 +868,7 @@ with tab_main:
                         gene_name,
                         filtered,
                         "Scanning broader PMC full-text results…",
+                        **credentials,
                     )
 
                     st.session_state.pmc_articles = all_articles
@@ -908,11 +887,12 @@ with tab_main:
                     gene_name,
                     filtered,
                     "Extracting & verifying primers…",
+                    **credentials,
                 )
 
                 if not all_verified:
                     with st.spinner("Expanding to a broader PMC gene search…"):
-                        broader_articles = search_pmc_for_gene_mentions(gene_name, retmax=100)
+                        broader_articles = search_pmc_for_gene_mentions(gene_name, retmax=100, **credentials)
 
                     seen_article_ids = {
                         art.get("pmcid") or art.get("pmc_id") or art.get("title", "")
@@ -937,6 +917,7 @@ with tab_main:
                                 gene_name,
                                 filtered,
                                 "Scanning broader PMC full-text results…",
+                                **credentials,
                             )
                         )
 
