@@ -17,11 +17,11 @@ formatted report generation.
 
 | Step | Details |
 |------|---------|
-| **1 — Flexible Input** | Accepts a gene name (e.g. `GLI1`), a direct NCBI URL (e.g. `https://www.ncbi.nlm.nih.gov/nuccore/NM_005269.3`), or a raw pasted DNA sequence |
-| **2 — Variant Selection** | Returns 5–10 NCBI results with accession, description, bp length, and clickable links. You choose which variant to use |
+| **1 — Gene or URL Input** | Accepts a gene name (e.g. `GLI1`) or a direct NCBI URL (e.g. `https://www.ncbi.nlm.nih.gov/nuccore/NM_005269.3`). Pasted sequences go in the **Filter DNA** and **Sequence Calculator** tabs |
+| **2 — Variant Selection** | Returns curated RefSeq mRNA (NM_) results for the selected organism with accession, description, bp length, and clickable links. You choose which variant to use |
 | **3 — PMC Primer Search** | Searches PubMed Central full-text for primers, extracts with direction-aware regex, verifies against the CDS |
 | **4 — Manual Input** | Fallback: paste primers manually or extract from text snippets |
-| **5 — Report Generation** | Produces a formatted text report with clickable DOI/PMCID reference links |
+| **5 — Report Generation** | Produces a formatted report that names the checked accession and version and labels a verified pair **Matches selected coding sequence** |
 
 ## Prerequisites
 
@@ -64,7 +64,9 @@ gene-primer-tool/
 │   └── workflows/
 │       └── keep_awake.yml      # GitHub Action: pings app every 8h
 ├── app.py                      # Streamlit UI (tabbed: Primer Finder | Filter DNA | Seq Calc)
-├── ncbi_queries.py             # Bio.Entrez query logic (Nucleotide, PMC, PubMed)
+├── ncbi_queries.py             # Shared rate-limited Entrez client, scope checks, PMC search
+├── ncbi_fixtures.py            # Offline test fixtures (GenBank records, fake NCBI, fake clock)
+├── test_*.py                   # Unit and Streamlit AppTest acceptance checks
 ├── utils.py                    # DNA filtering, reverse complement, primer extraction
 ├── requirements.txt            # Python dependencies
 └── README.md                   # This file
@@ -78,6 +80,42 @@ gene-primer-tool/
 <img width="1465" height="748" alt="image" src="https://github.com/user-attachments/assets/1ab07136-17e4-4936-9b80-23169839f738" />
 <img width="1468" height="795" alt="image" src="https://github.com/user-attachments/assets/6bc47ae6-a916-493e-a1ab-2e836a10f867" />
 
+
+## Transcript Scope
+
+The Primer Finder only works with **curated RefSeq mRNA records (`NM_`)** that
+have an **annotated coding sequence**, for **human (taxid 9606)** or **mouse
+(taxid 10090)**. The check runs on the fetched GenBank record's own metadata,
+for both search results and direct URLs. The selected organism is also added
+server-side to every Nucleotide query, including edited ("refined") queries.
+Changing the organism or the target clears the selected transcript and all of
+its results.
+
+## NCBI Usage and Rate Limits
+
+All E-utilities requests go through one shared client in `ncbi_queries.py`. It
+sends `tool=rt_qpcr_gene_primer_finder` with the configured contact email, and
+a thread-safe limiter shared by every visitor session allows at most
+**3 requests/second without an API key** and **10 per second per key**.
+Retries count against the same limit. This limiter is per process, which fits
+the single-process, single-replica deployment; several processes or replicas
+sharing one key would need a coordinated limiter.
+
+Each **Search PMC for Primers** action scans at most **20 unique articles**
+across the focused search and its fallbacks. Set the `PMC_ARTICLE_BUDGET`
+environment variable to change this. If NCBI throttles a request, the app shows
+a retry message and labels any results as partial.
+
+See the [NCBI policies and disclaimer](https://www.ncbi.nlm.nih.gov/home/about/policies/)
+and the [E-utilities usage guidelines](https://www.ncbi.nlm.nih.gov/books/NBK25497/).
+
+## Running the Tests
+
+The tests run offline against fixtures and a fake clock:
+
+```bash
+python -m unittest
+```
 
 ## Notes on Primer Extraction
 
