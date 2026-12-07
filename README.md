@@ -63,6 +63,8 @@ gene-primer-tool/
 ├── .github/
 │   └── workflows/
 │       └── keep_awake.yml      # GitHub Action: pings app every 8h
+├── .streamlit/
+│   └── config.toml             # Theme: colors and fonts (secrets.toml stays git-ignored)
 ├── app.py                      # Streamlit UI (tabbed: Primer Finder | Filter DNA | Seq Calc)
 ├── ncbi_queries.py             # Shared rate-limited Entrez client, scope checks, PMC search
 ├── ncbi_fixtures.py            # Offline test fixtures (GenBank records, fake NCBI, fake clock)

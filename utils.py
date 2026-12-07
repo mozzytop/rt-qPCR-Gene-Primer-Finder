@@ -22,9 +22,18 @@ from zipfile import ZIP_DEFLATED, ZipFile
 _COMPLEMENT = str.maketrans("ATCGatcgUu", "TAGCtagcAa")
 
 
+_FASTA_HEADER = re.compile(r"^[ \t]*>.*$", re.MULTILINE)
+
+
 def filter_dna(sequence: str) -> str:
-    """Strip everything except A, T, C, G, U (case-insensitive) from *sequence*."""
-    return re.sub(r"[^ATCGUatcgu]", "", sequence)
+    """Strip everything except A, T, C, G, U (case-insensitive) from *sequence*.
+
+    FASTA header lines (lines starting with ``>``) are dropped first, so
+    letters in a header such as ``>NM_005269.3 Homo sapiens GLI1`` don't leak
+    into the sequence.
+    """
+    without_headers = _FASTA_HEADER.sub("", sequence)
+    return re.sub(r"[^ATCGUatcgu]", "", without_headers)
 
 
 def reverse_complement(sequence: str) -> str:
