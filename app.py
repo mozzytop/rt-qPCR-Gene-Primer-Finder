@@ -4,7 +4,9 @@ Gene Primer Lookup Tool – Streamlit Application (v3)
 
 Features:
   - Tabbed UI: Main Workflow | Filter DNA | Sequence Calculator
-  - Flexible input: Gene Name, NCBI URL, or raw pasted sequence
+  - Input: gene name or direct NCBI nuccore URL, limited to curated
+    human (taxid 9606) or mouse (taxid 10090) RefSeq mRNA (NM_) records
+    with an annotated CDS
   - Variant selection from multiple NCBI results
   - Clickable DOI/PMCID reference links
   - Built-in Filter DNA utility (strips non-DNA characters)
@@ -21,7 +23,6 @@ import re
 import textwrap
 from html import escape as html_escape
 import streamlit as st
-from Bio import Entrez
 
 from utils import (
     build_report_docx,
@@ -39,19 +40,24 @@ from utils import (
     verify_primer_pair,
 )
 from ncbi_queries import (
-    lookup_gene,
-    search_nucleotide,
-    parse_ncbi_url,
-    fetch_cds_by_accession,
-    fetch_genbank_record,
-    extract_cds,
-    search_pmc_for_primers,
-    search_pmc_for_gene_mentions,
-    search_pubmed_for_primers,
-    extract_and_verify_primers,
+    NCBI_POLICIES_URL,
     CDSResult,
+    IneligibleTranscriptError,
+    NCBIRequestError,
     VerifiedPrimerPair,
+    configured_pmc_article_budget,
+    fetch_eligible_transcript,
+    initial_nucleotide_query,
+    is_active_transcript_in_scope,
+    nucleotide_scope_filter,
+    parse_ncbi_url,
+    run_refined_nucleotide_search,
+    search_nucleotide,
+    search_pmc_for_primer_pairs,
+    user_facing_error,
 )
+
+MATCH_LABEL = "Matches selected coding sequence"
 
 # ── Page config ──────────────────────────────────────────────────────
 
@@ -276,36 +282,74 @@ with st.sidebar:
     st.markdown("---")
     st.markdown(
         "**How it works:**\n\n"
-        "1. Enter a gene name, NCBI URL, or sequence\n"
-        "2. Select a transcript variant\n"
+        "1. Enter a gene name or NCBI nuccore URL\n"
+        "2. Select a human or mouse RefSeq mRNA (NM_)\n"
         "3. Auto-search PMC for primer pairs\n"
         "4. Verify primers & generate report\n\n"
         "**Utilities:**\n"
         "- Filter DNA — clean raw sequences\n"
         "- Sequence Calculator — RC, complement"
     )
+    st.markdown("---")
+    st.caption(
+        "This app uses NCBI E-utilities. See the "
+        f"[NCBI policies and disclaimer]({NCBI_POLICIES_URL})."
+    )
 
 # ── Session state init ──────────────────────────────────────────────
 
-for key, default in {
+# Everything derived from the selected transcript. Cleared whenever the
+# organism or target changes, including when a new target is rejected.
+TRANSCRIPT_STATE_DEFAULTS = {
     "cds": None,
-    "gene": "",
-    "input_type": "gene_name",
-    "summaries": [],
-    "variant_result_limit": 10,
     "selected_accession": "",
     "pmc_articles": [],
     "verified_pairs": [],
+    "pmc_search_summary": None,
     "final_report": "",
     "final_report_html": "",
     "fwd_primer": "",
     "rev_primer": "",
     "reference": "",
     "auto_search_done": False,
+}
+
+# Everything derived from the current target (gene search or URL).
+TARGET_STATE_DEFAULTS = {
+    "gene": "",
+    "input_type": "gene_name",
+    "summaries": [],
     "last_ncbi_query": "",
+}
+
+for key, default in {
+    **TRANSCRIPT_STATE_DEFAULTS,
+    **TARGET_STATE_DEFAULTS,
+    "variant_result_limit": 10,
+    "active_organism": organism,
 }.items():
     if key not in st.session_state:
         st.session_state[key] = default
+
+
+def _reset_transcript_state() -> None:
+    """Drop the selected transcript and every result derived from it."""
+    for key, default in TRANSCRIPT_STATE_DEFAULTS.items():
+        st.session_state[key] = default.copy() if isinstance(default, list) else default
+
+
+def _reset_target_state() -> None:
+    """Drop the current target, its search results and its transcript."""
+    _reset_transcript_state()
+    for key, default in TARGET_STATE_DEFAULTS.items():
+        st.session_state[key] = default.copy() if isinstance(default, list) else default
+    # Forget the edited refined query so it can't be re-run against a new target.
+    st.session_state.pop("refined_query_input", None)
+
+
+if st.session_state.active_organism != organism:
+    _reset_target_state()
+    st.session_state.active_organism = organism
 
 # ── Helpers ──────────────────────────────────────────────────────────
 
@@ -320,16 +364,56 @@ def _require_ncbi_credentials() -> dict[str, str | None]:
     return {"email": resolved_email, "api_key": api_key.strip() or None}
 
 
+def _show_ncbi_error(prefix: str, exc: BaseException) -> None:
+    """Show an NCBI failure without exposing credentials."""
+    st.error(f"{prefix}: {user_facing_error(exc, email, api_key)}")
+
+
 def _detect_input_type(text: str) -> str:
-    """Detect whether input is a URL, raw sequence, or gene name."""
+    """Detect whether input is a URL, a pasted sequence, or a gene name."""
     text = text.strip()
     if re.match(r"https?://", text):
         return "url"
-    # If >50% of characters are ATCG, treat as raw sequence
-    dna_chars = sum(1 for c in text.upper() if c in "ATCGU")
-    if len(text) > 20 and dna_chars / max(len(text.replace(" ", "").replace("\n", "")), 1) > 0.7:
+    compact = re.sub(r"\s+", "", text)
+    dna_chars = sum(1 for c in compact.upper() if c in "ATCGUN")
+    if len(compact) > 20 and dna_chars / max(len(compact), 1) > 0.7:
         return "raw_sequence"
     return "gene_name"
+
+
+def _load_transcript(accession_or_id: str, credentials: dict[str, str | None]) -> bool:
+    """Fetch a record, check scope, and store it only if eligible.
+
+    Downstream state is cleared first, so a rejected target can never reuse
+    the previous target's transcript, primers or report.
+    """
+    _reset_transcript_state()
+    try:
+        cds = fetch_eligible_transcript(accession_or_id, organism, **credentials)
+    except IneligibleTranscriptError as exc:
+        st.error(str(exc))
+        return False
+    except NCBIRequestError as exc:
+        _show_ncbi_error("Failed to fetch record", exc)
+        return False
+    except Exception as exc:  # parsing problems, missing CDS, etc.
+        _show_ncbi_error("Failed to fetch record", exc)
+        return False
+    st.session_state.cds = cds
+    st.session_state.selected_accession = cds.accession
+    return True
+
+
+def _match_label(verification: dict) -> str:
+    """The success label, applied only when both primers map to the CDS."""
+    return MATCH_LABEL if verification.get("both_map") else ""
+
+
+def _match_label_html(cds: CDSResult) -> str:
+    return (
+        f'<span class="status-pill status-success">● {html_escape(MATCH_LABEL)}</span>'
+        f' &nbsp;<code>{html_escape(cds.accession)}</code>'
+    )
 
 
 def _make_ref_links(pair: VerifiedPrimerPair) -> str:
@@ -350,33 +434,6 @@ def _make_ref_links(pair: VerifiedPrimerPair) -> str:
     if links:
         parts.append(" · ".join(links))
     return "\n\n".join(parts) if parts else ""
-
-
-def _scan_pmc_articles_for_pairs(
-    articles: list[dict],
-    gene_name: str,
-    filtered_cds: str,
-    progress_label: str,
-    **credentials: str | None,
-) -> list[VerifiedPrimerPair]:
-    """Extract and verify primers across a batch of PMC articles."""
-    verified_pairs: list[VerifiedPrimerPair] = []
-    progress = st.progress(0, text=progress_label)
-
-    for i, art in enumerate(articles):
-        title = art.get("title", "Untitled article")
-        progress.progress(
-            (i + 1) / len(articles),
-            text=f"Scanning article {i + 1}/{len(articles)}: {title[:60]}…",
-        )
-        try:
-            pairs = extract_and_verify_primers(art, gene_name, filtered_cds, **credentials)
-            verified_pairs.extend(pairs)
-        except Exception:
-            continue
-
-    progress.empty()
-    return verified_pairs
 
 
 def _find_all_occurrences(sequence: str, motif: str) -> list[tuple[int, int]]:
@@ -481,6 +538,13 @@ def _build_report(
     """Build plain-text and HTML report outputs."""
     filtered = filter_dna(cds.cds_dna)
     rev_comp = reverse_complement(rev)
+    verification = verify_primer_pair(fwd, rev, filtered)
+    result_label = _match_label(verification) or "Does not match selected coding sequence"
+    checked_sequence = (
+        f"{cds.accession} (CDS {cds.cds_start}..{cds.cds_end}"
+        + (f", taxid {cds.taxonomy_id}" if cds.taxonomy_id else "")
+        + ")"
+    )
     link = f"https://www.ncbi.nlm.nih.gov/nuccore/{cds.accession}?from={cds.cds_start}&to={cds.cds_end}"
     org_label = "Human" if "homo" in organism_label.lower() else "Mouse"
     spans = _build_highlight_spans(filtered.lower(), fwd.lower(), rev_comp.lower())
@@ -502,7 +566,9 @@ def _build_report(
 
     lines: list[str] = []
     lines.append(f"Gene: {gene.upper()}")
+    lines.append(f"Accession: {checked_sequence}")
     lines.append(f"Link: {link}")
+    lines.append(f"Result: {result_label} ({cds.accession})")
     lines.append("")
     lines.append("ORIGIN")
     lines.append(origin_block)
@@ -531,7 +597,10 @@ def _build_report(
 
     html_parts: list[str] = [
         f'<div class="report-line"><strong>Gene:</strong> {html_escape(gene.upper())}</div>',
+        f'<div class="report-line"><strong>Accession:</strong> {html_escape(checked_sequence)}</div>',
         f'<div class="report-line"><strong>Link:</strong> {html_escape(link)}</div>',
+        f'<div class="report-line"><strong>Result:</strong> {html_escape(result_label)} '
+        f'({html_escape(cds.accession)})</div>',
         '<div class="report-line"><strong>ORIGIN</strong></div>',
         f'<div class="report-pre">{origin_block_html}</div>',
     ]
@@ -574,7 +643,7 @@ tab_main, tab_filter, tab_calc = st.tabs([
 
 with tab_main:
 
-    # ── STEP 1 — Flexible Input ──────────────────────────────────────
+    # ── STEP 1 — Gene or URL Input ───────────────────────────────────
 
     st.markdown(
         '<div class="card"><div class="card-title">'
@@ -584,9 +653,11 @@ with tab_main:
     )
 
     st.caption(
-        "Enter a **gene name** (e.g. GLI1), a **direct NCBI URL** "
-        "(e.g. https://www.ncbi.nlm.nih.gov/nuccore/NM_005269.3), "
-        "or paste a **raw DNA sequence**."
+        "Enter a **gene name** (e.g. GLI1) or a **direct NCBI URL** "
+        "(e.g. https://www.ncbi.nlm.nih.gov/nuccore/NM_005269.3). "
+        f"Only curated RefSeq mRNA records (NM_) for **{organism}** with an "
+        "annotated coding sequence can be used. To work with a pasted sequence, "
+        "use the **Filter DNA** or **Sequence Calculator** tabs."
     )
 
     with st.form(key="search_form"):
@@ -595,7 +666,7 @@ with tab_main:
         with col_input:
             user_input = st.text_input(
                 "Input",
-                placeholder="GLI1  or  https://www.ncbi.nlm.nih.gov/nuccore/NM_005269.3  or  ATGTTCAACT...",
+                placeholder="GLI1  or  https://www.ncbi.nlm.nih.gov/nuccore/NM_005269.3",
                 label_visibility="collapsed",
             )
         with col_btn:
@@ -604,72 +675,54 @@ with tab_main:
             )
 
     if search_btn and user_input.strip():
-        credentials = _require_ncbi_credentials()
         inp = user_input.strip()
         input_type = _detect_input_type(inp)
 
-        # Reset downstream state
-        for k in ["pmc_articles", "verified_pairs", "final_report", "final_report_html", "fwd_primer",
-                   "rev_primer", "reference", "auto_search_done", "selected_accession", "last_ncbi_query"]:
-            st.session_state[k] = "" if isinstance(st.session_state.get(k), str) else (
-                [] if isinstance(st.session_state.get(k), list) else False
-            )
-        st.session_state.cds = None
+        # A new target always clears the previous target and its results.
+        _reset_target_state()
 
-        if input_type == "url":
+        if input_type == "raw_sequence":
+            st.error(
+                "Pasted sequences aren't accepted in the Primer Finder. Enter a gene "
+                "name or an NCBI nuccore URL for a human or mouse RefSeq mRNA (NM_). "
+                "The **Filter DNA** and **Sequence Calculator** tabs still accept "
+                "pasted sequences."
+            )
+
+        elif input_type == "url":
             # ── Direct NCBI URL ──────────────────────────────────────
+            credentials = _require_ncbi_credentials()
             accession = parse_ncbi_url(inp)
             if accession:
-                st.session_state.gene = accession
                 st.session_state.input_type = "url"
                 with st.spinner(f"Fetching GenBank record for {accession}…"):
-                    try:
-                        cds = fetch_cds_by_accession(accession, **credentials)
-                        st.session_state.cds = cds
-                        st.session_state.selected_accession = accession
-                    except Exception as e:
-                        st.error(f"Failed to fetch record: {e}")
+                    if _load_transcript(accession, credentials):
+                        st.session_state.gene = st.session_state.cds.accession
             else:
-                st.error("Could not parse an accession from that URL.")
-
-        elif input_type == "raw_sequence":
-            # ── Raw pasted sequence ──────────────────────────────────
-            st.session_state.input_type = "raw_sequence"
-            clean = filter_dna(inp)
-            if len(clean) < 30:
-                st.error("The pasted sequence is too short for CDS analysis.")
-            else:
-                st.session_state.gene = "USER_SEQ"
-                cds = CDSResult(
-                    accession="USER_INPUT",
-                    description="User-pasted sequence",
-                    cds_dna=clean,
-                    cds_start=1,
-                    cds_end=len(clean),
-                    translation="",
-                    full_sequence=clean,
+                st.error(
+                    "Could not parse an accession from that URL. Use a link like "
+                    "https://www.ncbi.nlm.nih.gov/nuccore/NM_005269.3"
                 )
-                st.session_state.cds = cds
 
         else:
             # ── Gene name search ─────────────────────────────────────
+            credentials = _require_ncbi_credentials()
             st.session_state.gene = inp
             st.session_state.input_type = "gene_name"
-
-            # Build and store the initial NCBI query string
-            _gene = inp.strip()
-            if organism.lower() in ("human", "homo sapiens"):
-                _org_name = "Homo sapiens"
-            elif organism.lower() in ("mouse", "mus musculus"):
-                _org_name = "Mus musculus"
-            else:
-                _org_name = organism.strip()
-            _initial_query = f'("{_gene}"[Title]) AND "{_org_name}"[Organism] AND mRNA[Title]'
-            st.session_state.last_ncbi_query = _initial_query
+            st.session_state.last_ncbi_query = initial_nucleotide_query(inp, organism)
 
             with st.spinner("Querying NCBI Nucleotide…"):
-                summaries = search_nucleotide(inp, organism, retmax=100, **credentials)
-                st.session_state.summaries = summaries
+                try:
+                    st.session_state.summaries = search_nucleotide(
+                        inp, organism, retmax=100, **credentials
+                    )
+                except Exception as e:
+                    _show_ncbi_error("NCBI search failed", e)
+            if not st.session_state.summaries:
+                st.warning(
+                    f"No curated RefSeq mRNA (NM_) records for **{organism}** matched "
+                    f"**{inp}**. Check the gene symbol or the selected organism."
+                )
 
     # ── Variant selection table ──────────────────────────────────────
 
@@ -690,10 +743,10 @@ with tab_main:
         for i, r in enumerate(results):
             table_html += f"<tr>"
             table_html += f'<td style="text-align:center;">{i + 1}</td>'
-            table_html += f'<td><code>{r["accession"]}</code></td>'
-            table_html += f'<td>{r["title"]}</td>'
+            table_html += f'<td><code>{html_escape(r["accession"])}</code></td>'
+            table_html += f'<td>{html_escape(r["title"])}</td>'
             table_html += f'<td style="text-align:right;">{r["length"]:,}</td>'
-            table_html += f'<td><a href="{r["link"]}" target="_blank">View</a></td>'
+            table_html += f'<td><a href="{html_escape(r["link"])}" target="_blank">View</a></td>'
             table_html += "</tr>"
         table_html += "</tbody></table>"
         st.markdown(table_html, unsafe_allow_html=True)
@@ -711,7 +764,9 @@ with tab_main:
             st.markdown("##### Refine NCBI Search Query")
             st.caption(
                 "The query string below was used for the initial search. "
-                "Edit it to add, remove, or modify search terms, then click **Run Refined Search**."
+                "Edit it to add, remove, or modify search terms, then click **Run Refined Search**. "
+                "The app always adds this scope on the server: "
+                f"`{nucleotide_scope_filter(organism)}`"
             )
             refined_query = st.text_input(
                 "NCBI Query String",
@@ -719,48 +774,25 @@ with tab_main:
                 key="refined_query_input",
                 help="Edit this Entrez query string and re-run to refine results.",
             )
-            if st.button(
-                "Run Refined Search",
-                key="run_refined_search",
-                use_container_width=True,
-            ):
+            if st.button("Run Refined Search", key="run_refined_search", use_container_width=True):
                 credentials = _require_ncbi_credentials()
                 st.session_state.last_ncbi_query = refined_query
                 with st.spinner("Running refined NCBI query…"):
                     try:
-                        handle = Entrez.esearch(
-                            db="nucleotide", term=refined_query, retmax=100, usehistory="y",
-                            **credentials,
+                        refined_results = run_refined_nucleotide_search(
+                            refined_query, organism, retmax=100, **credentials
                         )
-                        record = Entrez.read(handle)
-                        handle.close()
-                        ids = record.get("IdList", [])
-                        if not ids:
-                            st.warning("Refined search returned no results. Try adjusting your query.")
-                        else:
-                            handle = Entrez.esummary(
-                                db="nucleotide", id=",".join(ids), retmax=100, **credentials,
+                    except Exception as e:
+                        _show_ncbi_error("Refined search failed", e)
+                    else:
+                        if not refined_results:
+                            st.warning(
+                                "Refined search returned no curated RefSeq mRNA (NM_) records "
+                                f"for {organism}. Try adjusting your query."
                             )
-                            raw_summaries = Entrez.read(handle)
-                            handle.close()
-                            refined_results = []
-                            for s in raw_summaries:
-                                acc = s.get("AccessionVersion", s.get("Caption", ""))
-                                title = s.get("Title", "")
-                                length = int(s.get("Length", 0))
-                                link = f"https://www.ncbi.nlm.nih.gov/nuccore/{acc}"
-                                refined_results.append({
-                                    "id": str(s["Id"]),
-                                    "title": title,
-                                    "accession": acc,
-                                    "length": length,
-                                    "link": link,
-                                    "score": 0,
-                                })
+                        else:
                             st.session_state.summaries = refined_results
                             st.rerun()
-                    except Exception as e:
-                        st.error(f"Refined search failed: {e}")
             st.markdown("---")
 
         # Selection UI
@@ -778,16 +810,22 @@ with tab_main:
             idx = options.index(selected)
             chosen = results[idx]
             with st.spinner(f'Fetching CDS for {chosen["accession"]}…'):
-                try:
-                    cds = fetch_cds_by_accession(chosen["accession"], **credentials)
-                    st.session_state.cds = cds
-                    st.session_state.selected_accession = chosen["accession"]
-                except Exception as e:
-                    st.error(f"Failed to extract CDS: {e}")
+                if _load_transcript(chosen["accession"], credentials):
+                    st.rerun()
 
     # ── CDS display ──────────────────────────────────────────────────
 
     cds: CDSResult | None = st.session_state.cds
+
+    # Defense in depth: never enable primer matching or reports for a
+    # transcript that is not an in-scope RefSeq mRNA for this organism.
+    if cds is not None and not is_active_transcript_in_scope(cds, organism):
+        _reset_transcript_state()
+        cds = None
+        st.error(
+            "The selected transcript is not a curated RefSeq mRNA for "
+            f"{organism}, so it was cleared. Search again."
+        )
 
     if cds is not None:
         filtered = filter_dna(cds.cds_dna)
@@ -795,11 +833,14 @@ with tab_main:
 
         st.markdown(
             f'<span class="status-pill status-success">● Found</span> &nbsp; '
-            f"**{cds.description}**",
+            f"**{html_escape(cds.description)}**",
             unsafe_allow_html=True,
         )
-        if cds.accession != "USER_INPUT":
-            st.markdown(f"[NCBI Link]({link})")
+        st.markdown(
+            f"Accession: **{cds.accession}** &nbsp;|&nbsp; "
+            f"Organism: **{cds.organism or organism}** (taxid {cds.taxonomy_id}) &nbsp;|&nbsp; "
+            f"[NCBI Link]({link})"
+        )
         st.markdown(f"CDS span: **{cds.cds_start}..{cds.cds_end}** &nbsp;|&nbsp; Filtered bases: **{len(filtered)}**")
 
         # ── Sequence Summary Statistics ───────────────────────────────
@@ -848,10 +889,12 @@ with tab_main:
             unsafe_allow_html=True,
         )
 
+        pmc_budget = configured_pmc_article_budget()
         st.caption(
             "Searches PubMed Central for open-access papers with PCR primers. "
             "Extracts primer sequences from full-text, detects Forward/Reverse, "
-            "and verifies them against the CDS."
+            "and verifies them against the CDS. Each search scans at most "
+            f"**{pmc_budget}** unique articles, including the broader fallback."
         )
 
         pmc_btn = st.button(
@@ -860,96 +903,57 @@ with tab_main:
 
         if pmc_btn:
             credentials = _require_ncbi_credentials()
-            org_short = "human" if "homo" in organism.lower() else "mouse"
             gene_name = st.session_state.gene
+            progress = st.progress(0, text="Searching PubMed Central…")
 
-            with st.spinner("Searching PubMed Central…"):
-                articles = search_pmc_for_primers(gene_name, org_short, retmax=20, **credentials)
-
-            all_articles = list(articles)
-            all_verified: list[VerifiedPrimerPair] = []
-
-            if not articles:
-                with st.spinner("No focused PMC hits found. Expanding to a broader PMC gene search…"):
-                    all_articles = search_pmc_for_gene_mentions(gene_name, retmax=100, **credentials)
-
-                if not all_articles:
-                    st.session_state.pmc_articles = []
-                    st.session_state.verified_pairs = []
-                    st.session_state.auto_search_done = True
-                    st.warning("No PMC articles found. Try manual primer input in Step 3.")
-                else:
-                    st.info(
-                        f"Focused PMC search returned no hits. Scanning **{len(all_articles)}** "
-                        f"broader full-text articles mentioning **{gene_name.upper()}**…"
-                    )
-                    all_verified = _scan_pmc_articles_for_pairs(
-                        all_articles,
-                        gene_name,
-                        filtered,
-                        "Scanning broader PMC full-text results…",
-                        **credentials,
-                    )
-
-                    st.session_state.pmc_articles = all_articles
-                    st.session_state.verified_pairs = all_verified
-                    st.session_state.auto_search_done = True
-
-                    if all_verified:
-                        best = all_verified[0]
-                        st.session_state.fwd_primer = best.forward
-                        st.session_state.rev_primer = best.reverse
-                        st.session_state.reference = best.citation
-            else:
-                st.info(f"Found **{len(articles)}** PMC articles. Scanning for primers…")
-                all_verified = _scan_pmc_articles_for_pairs(
-                    articles,
-                    gene_name,
-                    filtered,
-                    "Extracting & verifying primers…",
-                    **credentials,
+            def _on_article(done: int, total: int, article: dict) -> None:
+                title = article.get("title", "Untitled article")
+                progress.progress(
+                    min(done / max(total, 1), 1.0),
+                    text=f"Scanning article {done}/{total}: {title[:60]}…",
                 )
 
-                if not all_verified:
-                    with st.spinner("Expanding to a broader PMC gene search…"):
-                        broader_articles = search_pmc_for_gene_mentions(gene_name, retmax=100, **credentials)
+            search = search_pmc_for_primer_pairs(
+                gene_name,
+                organism,
+                filtered,
+                budget=pmc_budget,
+                on_article=_on_article,
+                **credentials,
+            )
+            progress.empty()
 
-                    seen_article_ids = {
-                        art.get("pmcid") or art.get("pmc_id") or art.get("title", "")
-                        for art in all_articles
-                    }
-                    extra_articles = [
-                        art for art in broader_articles
-                        if (art.get("pmcid") or art.get("pmc_id") or art.get("title", ""))
-                        not in seen_article_ids
-                    ]
+            st.session_state.pmc_articles = search.articles
+            st.session_state.verified_pairs = search.verified_pairs
+            st.session_state.auto_search_done = True
+            st.session_state.pmc_search_summary = {
+                "articles": search.articles_fetched,
+                "budget": search.budget,
+                "budget_exhausted": search.budget_exhausted,
+                "partial": search.partial,
+                "throttled": search.throttled,
+                "broad_fallback": "broad" in search.stages_run,
+                "notice": search.notice,
+            }
+            if search.verified_pairs:
+                best = search.verified_pairs[0]
+                st.session_state.fwd_primer = best.forward
+                st.session_state.rev_primer = best.reverse
+                st.session_state.reference = best.citation
 
-                    if extra_articles:
-                        st.info(
-                            f"No verified pairs found in the focused PMC search. "
-                            f"Scanning **{len(extra_articles)}** additional full-text articles mentioning "
-                            f"**{gene_name.upper()}**…"
-                        )
-                        all_articles.extend(extra_articles)
-                        all_verified.extend(
-                            _scan_pmc_articles_for_pairs(
-                                extra_articles,
-                                gene_name,
-                                filtered,
-                                "Scanning broader PMC full-text results…",
-                                **credentials,
-                            )
-                        )
-
-                st.session_state.pmc_articles = all_articles
-                st.session_state.verified_pairs = all_verified
-                st.session_state.auto_search_done = True
-
-                if all_verified:
-                    best = all_verified[0]
-                    st.session_state.fwd_primer = best.forward
-                    st.session_state.rev_primer = best.reverse
-                    st.session_state.reference = best.citation
+        summary = st.session_state.pmc_search_summary
+        if summary:
+            if summary["partial"]:
+                st.warning(f"**Partial results.** {summary['notice']}")
+            scope_note = (
+                f"Scanned **{summary['articles']}** unique PMC article(s) "
+                f"(budget {summary['budget']})"
+            )
+            if summary["broad_fallback"]:
+                scope_note += ", including the broader gene-mention fallback"
+            if summary["budget_exhausted"]:
+                scope_note += ". The article budget was reached"
+            st.caption(scope_note + ".")
 
         # ── Display verified results ─────────────────────────────────
 
@@ -957,12 +961,13 @@ with tab_main:
             pairs = st.session_state.verified_pairs
             st.success(f"Found **{len(pairs)}** verified primer pair(s)!")
 
-            org_label = "Human" if "homo" in organism.lower() else "Mouse"
-            gene_upper = st.session_state.gene.upper()
-
             for idx, pair in enumerate(pairs):
                 exp_title = f"Pair {idx + 1}  —  {pair.source_pmcid}  |  {pair.title[:70]}"
+                pair_check = verify_primer_pair(pair.forward, pair.reverse, filtered)
                 with st.expander(exp_title, expanded=(idx == 0)):
+                    if _match_label(pair_check):
+                        st.markdown(_match_label_html(cds), unsafe_allow_html=True)
+
                     st.markdown("**Forward Primer:**")
                     st.code(
                         f"Forward Primer: (CDS sense, pos {pair.fwd_position})\n"
@@ -988,21 +993,20 @@ with tab_main:
                     if ref_md:
                         st.markdown(f"**Reference:** {ref_md}")
 
-                    if st.button(
-                        f"Select this pair for report (Double Check Species in PMC Report)",
-                        key=f"use_pair_{idx}",
-                        type="primary",
-                    ):
+                    if st.button(f"Select this pair for report (Double Check Species in PMC Report)", key=f"use_pair_{idx}", type="primary"):
                         st.session_state.fwd_primer = pair.forward
                         st.session_state.rev_primer = pair.reverse
                         st.session_state.reference = pair.citation
                         st.rerun()
 
         elif st.session_state.auto_search_done and not st.session_state.verified_pairs:
-            st.warning(
-                "No verified primer pairs found in PMC full text. "
-                "Use **Step 3** below to paste primers manually."
-            )
+            if st.session_state.pmc_articles:
+                st.warning(
+                    "No verified primer pairs found in PMC full text. "
+                    "Use **Step 3** below to paste primers manually."
+                )
+            elif not (summary and summary["partial"]):
+                st.warning("No PMC articles found. Try manual primer input in Step 3.")
 
         if st.session_state.pmc_articles:
             with st.expander("All PMC articles scanned", expanded=False):
@@ -1095,7 +1099,9 @@ with tab_main:
                     if fwd_c and rev_c:
                         result = verify_primer_pair(fwd_c[0].sequence, rev_c[0].sequence, filtered)
                         if result["both_map"]:
-                            st.success("Verified pair found in pasted text!")
+                            st.success(
+                                f"{MATCH_LABEL} ({cds.accession}): pair found in pasted text."
+                            )
                             if st.button("Use this pair", type="primary"):
                                 st.session_state.fwd_primer = result["forward_seq"]
                                 st.session_state.rev_primer = result["reverse_seq"]
@@ -1175,7 +1181,7 @@ with tab_main:
                     '<span class="primer-badge primer-warning">MANUALLY VERIFY SEQUENCE AND PRIMER SOURCES!</span>',
                     unsafe_allow_html=True,
                 )
-                st.success("Both primers verified against the CDS!")
+                st.success(f"{_match_label(result)} ({cds.accession})")
 
         st.markdown('<div class="gradient-divider"></div>', unsafe_allow_html=True)
 
@@ -1213,6 +1219,7 @@ with tab_main:
                     st.session_state.final_report_html = report_html
 
         if st.session_state.final_report:
+            st.markdown(_match_label_html(cds), unsafe_allow_html=True)
             st.markdown(
                 f'<div class="report-box">{st.session_state.final_report_html}</div>',
                 unsafe_allow_html=True,
