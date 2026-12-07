@@ -71,7 +71,12 @@ def parse_ncbi_url(url: str) -> Optional[str]:
     return m.group(1) if m else None
 
 
-def search_nucleotide(gene: str, organism: str = "Homo sapiens", retmax: int = 100) -> list[dict]:
+def search_nucleotide(
+    gene: str,
+    organism: str = "Homo sapiens",
+    retmax: int = 100,
+    **credentials: str | None,
+) -> list[dict]:
     """Search NCBI Nucleotide for *gene* in *organism*.
 
     Returns a list of dicts with: id, title, accession, length, link, score.
@@ -101,7 +106,7 @@ def search_nucleotide(gene: str, organism: str = "Homo sapiens", retmax: int = 1
     ids: list[str] = []
     seen_ids: set[str] = set()
     for query in query_variants:
-        handle = Entrez.esearch(db="nucleotide", term=query, retmax=retmax, usehistory="y")
+        handle = Entrez.esearch(db="nucleotide", term=query, retmax=retmax, usehistory="y", **credentials)
         record = Entrez.read(handle)
         handle.close()
         for found_id in record.get("IdList", []):
@@ -116,7 +121,7 @@ def search_nucleotide(gene: str, organism: str = "Homo sapiens", retmax: int = 1
     if not ids:
         return []
 
-    handle = Entrez.esummary(db="nucleotide", id=",".join(ids), retmax=retmax)
+    handle = Entrez.esummary(db="nucleotide", id=",".join(ids), retmax=retmax, **credentials)
     summaries = Entrez.read(handle)
     handle.close()
 
@@ -185,9 +190,9 @@ def _pick_best_record(results: list[dict], gene: str) -> Optional[dict]:
     return scored[0][1]
 
 
-def fetch_genbank_record(accession_or_id: str) -> SeqIO.SeqRecord:
+def fetch_genbank_record(accession_or_id: str, **credentials: str | None) -> SeqIO.SeqRecord:
     """Download and parse a single GenBank flat-file record."""
-    handle = Entrez.efetch(db="nucleotide", id=accession_or_id, rettype="gb", retmode="text")
+    handle = Entrez.efetch(db="nucleotide", id=accession_or_id, rettype="gb", retmode="text", **credentials)
     record = SeqIO.read(handle, "genbank")
     handle.close()
     return record
@@ -219,22 +224,26 @@ def extract_cds(record: SeqIO.SeqRecord) -> CDSResult:
     )
 
 
-def lookup_gene(gene: str, organism: str = "Homo sapiens") -> tuple[list[dict], Optional[CDSResult]]:
+def lookup_gene(
+    gene: str,
+    organism: str = "Homo sapiens",
+    **credentials: str | None,
+) -> tuple[list[dict], Optional[CDSResult]]:
     """High-level: search → pick best → fetch → extract CDS."""
-    summaries = search_nucleotide(gene, organism)
+    summaries = search_nucleotide(gene, organism, **credentials)
     if not summaries:
         return summaries, None
     best = _pick_best_record(summaries, gene)
     if best is None:
         return summaries, None
-    record = fetch_genbank_record(best["id"])
+    record = fetch_genbank_record(best["id"], **credentials)
     cds = extract_cds(record)
     return summaries, cds
 
 
-def fetch_cds_by_accession(accession: str) -> CDSResult:
+def fetch_cds_by_accession(accession: str, **credentials: str | None) -> CDSResult:
     """Fetch a GenBank record by accession and extract CDS."""
-    record = fetch_genbank_record(accession)
+    record = fetch_genbank_record(accession, **credentials)
     return extract_cds(record)
 
 
@@ -243,9 +252,13 @@ def fetch_cds_by_accession(accession: str) -> CDSResult:
 # ═════════════════════════════════════════════════════════════════════
 
 
-def _fetch_pmc_articles_from_query(query: str, retmax: int) -> list[dict]:
+def _fetch_pmc_articles_from_query(
+    query: str,
+    retmax: int,
+    **credentials: str | None,
+) -> list[dict]:
     """Run a PMC query and fetch article metadata for the matching IDs."""
-    handle = Entrez.esearch(db="pmc", term=query, retmax=retmax, sort="relevance")
+    handle = Entrez.esearch(db="pmc", term=query, retmax=retmax, sort="relevance", **credentials)
     record = Entrez.read(handle)
     handle.close()
 
@@ -256,7 +269,7 @@ def _fetch_pmc_articles_from_query(query: str, retmax: int) -> list[dict]:
     articles: list[dict] = []
     for pmc_id in ids:
         try:
-            article_info = _fetch_pmc_summary(pmc_id)
+            article_info = _fetch_pmc_summary(pmc_id, **credentials)
             if article_info:
                 articles.append(article_info)
         except Exception:
@@ -266,7 +279,12 @@ def _fetch_pmc_articles_from_query(query: str, retmax: int) -> list[dict]:
     return articles
 
 
-def search_pmc_for_primers(gene: str, organism: str = "human", retmax: int = 20) -> list[dict]:
+def search_pmc_for_primers(
+    gene: str,
+    organism: str = "human",
+    retmax: int = 20,
+    **credentials: str | None,
+) -> list[dict]:
     """
     Search **PubMed Central** (not regular PubMed) for open-access articles
     likely containing PCR primer sequences for *gene*.
@@ -280,7 +298,7 @@ def search_pmc_for_primers(gene: str, organism: str = "human", retmax: int = 20)
         f'"{gene}" AND (primer OR "PCR" OR "RT-PCR" OR "qPCR" OR "real-time PCR")'
         f' AND ("{organism}") AND open access[filter]'
     )
-    articles = _fetch_pmc_articles_from_query(query, retmax)
+    articles = _fetch_pmc_articles_from_query(query, retmax, **credentials)
     if articles:
         return articles
 
@@ -289,25 +307,29 @@ def search_pmc_for_primers(gene: str, organism: str = "human", retmax: int = 20)
         f'"{gene}" AND (primer OR "PCR" OR "RT-PCR" OR "qPCR")'
         f' AND ("{organism}")'
     )
-    return _fetch_pmc_articles_from_query(query_fallback, retmax)
+    return _fetch_pmc_articles_from_query(query_fallback, retmax, **credentials)
 
 
-def search_pmc_for_gene_mentions(gene: str, retmax: int = 100) -> list[dict]:
+def search_pmc_for_gene_mentions(
+    gene: str,
+    retmax: int = 100,
+    **credentials: str | None,
+) -> list[dict]:
     """
     Broader PMC fallback for cases where a paper contains primers in a table or
     supplement but does not rank well for PCR-specific queries.
     """
     query = f'"{gene}" AND open access[filter]'
-    articles = _fetch_pmc_articles_from_query(query, retmax)
+    articles = _fetch_pmc_articles_from_query(query, retmax, **credentials)
     if articles:
         return articles
-    return _fetch_pmc_articles_from_query(f'"{gene}"', retmax)
+    return _fetch_pmc_articles_from_query(f'"{gene}"', retmax, **credentials)
 
 
-def _fetch_pmc_summary(pmc_id: str) -> Optional[dict]:
+def _fetch_pmc_summary(pmc_id: str, **credentials: str | None) -> Optional[dict]:
     """Fetch metadata for a single PMC article using efetch XML."""
     try:
-        handle = Entrez.efetch(db="pmc", id=pmc_id, rettype="xml")
+        handle = Entrez.efetch(db="pmc", id=pmc_id, rettype="xml", **credentials)
         raw = handle.read()
         handle.close()
         if isinstance(raw, bytes):
@@ -385,7 +407,11 @@ def _xml_extract(xml: str, tag: str, attr_filter: str = "") -> Optional[str]:
     return m.group(1).strip() if m else None
 
 
-def fetch_pmc_fulltext(pmc_id: str, raw_xml: str = "") -> str:
+def fetch_pmc_fulltext(
+    pmc_id: str,
+    raw_xml: str = "",
+    **credentials: str | None,
+) -> str:
     """
     Get stripped plain text from a PMC article.
 
@@ -394,7 +420,7 @@ def fetch_pmc_fulltext(pmc_id: str, raw_xml: str = "") -> str:
     """
     if not raw_xml:
         try:
-            handle = Entrez.efetch(db="pmc", id=pmc_id.replace("PMC", ""), rettype="xml")
+            handle = Entrez.efetch(db="pmc", id=pmc_id.replace("PMC", ""), rettype="xml", **credentials)
             raw_xml = handle.read()
             handle.close()
             if isinstance(raw_xml, bytes):
@@ -412,6 +438,7 @@ def extract_and_verify_primers(
     article: dict,
     gene: str,
     cds_sequence: str,
+    **credentials: str | None,
 ) -> list[VerifiedPrimerPair]:
     """
     The core upgrade: extract primers from a PMC full-text article,
@@ -425,7 +452,7 @@ def extract_and_verify_primers(
     """
     raw_xml = article.get("raw_xml", "")
     pmc_id = article.get("pmc_id", "")
-    full_text = fetch_pmc_fulltext(pmc_id, raw_xml)
+    full_text = fetch_pmc_fulltext(pmc_id, raw_xml, **credentials)
 
     if not full_text:
         return []
@@ -511,10 +538,15 @@ def extract_and_verify_primers(
 # ── Legacy PubMed search (fallback) ──────────────────────────────────
 
 
-def search_pubmed_for_primers(gene: str, organism: str = "human", retmax: int = 15) -> list[dict]:
+def search_pubmed_for_primers(
+    gene: str,
+    organism: str = "human",
+    retmax: int = 15,
+    **credentials: str | None,
+) -> list[dict]:
     """Fallback PubMed abstract search."""
     query = f'("{gene}" AND (primer OR "PCR" OR "RT-PCR") AND ("{organism}"))'
-    handle = Entrez.esearch(db="pubmed", term=query, retmax=retmax, sort="relevance")
+    handle = Entrez.esearch(db="pubmed", term=query, retmax=retmax, sort="relevance", **credentials)
     record = Entrez.read(handle)
     handle.close()
 
@@ -522,7 +554,7 @@ def search_pubmed_for_primers(gene: str, organism: str = "human", retmax: int = 
     if not ids:
         return []
 
-    handle = Entrez.efetch(db="pubmed", id=",".join(ids), rettype="xml")
+    handle = Entrez.efetch(db="pubmed", id=",".join(ids), rettype="xml", **credentials)
     records = Entrez.read(handle)
     handle.close()
 
